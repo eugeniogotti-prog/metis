@@ -4,6 +4,7 @@
 Comandi:
   invia [testo]         manda un messaggio alla chat del cliente (testo da argomento o da stdin); solo a quella chat
   trova-chat            legge gli ultimi messaggi arrivati al bot e stampa le chat private da cui vengono
+  configurato           esce con 0 se token e chat sono salvati, senza rete e senza mostrarli (lo usano i giri automatici)
   ascolta [--una-volta] ascolta il bot e smista ciò che arriva; --una-volta fa un solo giro (per le prove)
 
 Che cosa fa l'ascoltatore con un messaggio della chat del cliente (gli altri si ignorano e si registrano nel log):
@@ -196,7 +197,7 @@ def alla_sessione(cfg, testo, grezzo=False):
         return False
     if subprocess.run(["tmux", "has-session", "-t", t], capture_output=True).returncode != 0:
         log(cfg, f"sessione {t} assente: conversazione con un giro claude -p"); return False
-    msg = testo if grezzo else ("[Telegram] Messaggio del cliente dal telefono. Rispondigli in testo semplice e breve, adatto al telefono, con:\n"
+    msg = testo if grezzo else ("[Telegram] Messaggio del cliente dal telefono. Rispondigli in italiano, in testo semplice e breve, adatto al telefono, con:\n"
            "python3 " + os.path.abspath(__file__) + " invia <<'FINE'\n<risposta>\nFINE\n\n" + testo)
     buf = "metis-tg-" + uuid.uuid4().hex[:8]
     subprocess.run(["tmux", "load-buffer", "-b", buf, "-"], input=msg, text=True, check=True)
@@ -217,8 +218,12 @@ def conversa(cfg, stato, testo):
     nuova = testo.strip().lower().startswith("/nuova") or ora - stato.get("ultimo", 0) > ORE_CONVERSAZIONE * 3600
     if testo.strip().lower().startswith("/nuova"):
         testo = testo.strip()[6:].strip() or "Cominciamo una conversazione nuova."
-    prompt = ("[Messaggio del cliente dal bot Telegram. Rispondi in testo semplice, breve, adatto al telefono. "
-              "Se scrivi o modifichi file del vault, dillo in una riga.]\n\n" + testo)
+    # Lingua e comandi come nei giri automatici (0.7.1): alcune risposte arrivavano in inglese, e i comandi composti
+    # («cd … && …», variabili) le regole li rifiutano.
+    prompt = ("[Messaggio del cliente dal bot Telegram. Scrivi in italiano. Rispondi in testo semplice, breve, adatto al telefono. "
+              "Se scrivi o modifichi file del vault, dillo in una riga. Comandi di shell semplici, uno per volta, senza "
+              "variabili né catene con «;» o «&&»: quelli composti vengono rifiutati; per leggere e cercare file usa gli "
+              "strumenti Read, Grep e Glob.]\n\n" + testo)
     cmd = [CLAUDE, "-p", "--output-format", "json", "--permission-mode", "acceptEdits"]
     if os.path.exists(cfg["settings"]):
         cmd += ["--settings", cfg["settings"]]
@@ -351,6 +356,14 @@ def main(a):
         s = segreti("telegram")
         testo = " ".join(a[1:]) if len(a) > 1 else sys.stdin.read()
         invia(s["TOKEN"], s["CHAT_ID"], testo); return 0
+    if a[0] == "configurato":   # token e chat salvati, senza chiamare Telegram: i giri decidono da qui se scrivere (0.7.1)
+        try:
+            s = segreti("telegram")
+        except (SystemExit, OSError) as e:
+            print(f"non configurato: {e}"); return 1
+        if s.get("TOKEN") and s.get("CHAT_ID"):
+            print("configurato: token e chat salvati"); return 0
+        print("non configurato: " + ("manca la chat del cliente" if s.get("TOKEN") else "manca il token")); return 1
     if a[0] == "verifica":   # token valido e chat presente, senza mostrare nessuno dei due
         s = segreti("telegram")
         if not s.get("TOKEN"):

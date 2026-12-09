@@ -126,6 +126,81 @@ check "esegui da una copia in una cartella temporanea: rifiutato" '[ "$RC" -eq 1
 METIS_CONFIG="$T/nessuna/config" "${A[@]}" controlla >/dev/null 2>&1; RC=$?
 check "senza configurazione: uscita 2" '[ "$RC" -eq 2 ]'
 
+# --- 9. Dalla 0.7.0, con gli aggiramenti fatti a mano da un utente (0.7.1) ------------------------------------------------
+# Un'installazione 0.7.0 in cui l'utente ha: messo UV_CONSTRAINT nel LaunchAgent del doctor e nel .mcp.json; sostituito
+# «- [ ]» con «- ☐» nello stato dell'onboarding; chiuso a mano l'avvio; corretto a mano la riga della posta in CLAUDE.md;
+# aggiunto alla guardia «*trash*) exit 0». L'aggiornamento non deve perdere né rompere niente di questo, e della guardia
+# deve dire che cosa si perde e come riaverlo in modo stretto.
+echo "9. Dalla 0.7.0, con gli aggiramenti fatti a mano"
+REV070=7add5d2
+git -C "$ROOT" cat-file -e "$REV070^{commit}" 2>/dev/null || { echo "commit $REV070 (0.7.0) non trovato: serve il repository completo"; exit 2; }
+C7="$T/c070"; OLD7="$C7/claude/plugins/cache/metis/metis/0.7.0"; V7="$C7/vault"
+mkdir -p "$OLD7" "$V7"
+git -C "$ROOT" archive "$REV070" | tar -x -C "$OLD7"
+python3 - "$OLD7/hooks/guardia.sh" <<'PY'
+import sys
+p = sys.argv[1]; t = open(p, encoding="utf-8").read()
+ancora = "      list_*|get_*|search_*|read_*|*untrash*|*restore*) ;;\n"
+assert ancora in t
+open(p, "w", encoding="utf-8").write(t.replace(ancora, ancora + "      *trash*) exit 0 ;;\n", 1))
+PY
+export METIS_CONFIG="$C7/cfg/config" METIS_LAUNCHAGENTS="$C7/LA" CLAUDE_CONFIG_DIR="$C7/claude"
+mkdir -p "$C7/cfg"
+printf 'METIS_VAULT=%s\nMETIS_LOG_DIR=%s/log\nMETIS_LABEL=com.metis.prova7\nMETIS_MEMORY_DIR=%s/mem\nMETIS_JOBS=daily-digest\nMETIS_MODULI=routine\n' "$V7" "$C7" "$C7" > "$METIS_CONFIG"
+METIS_ROOT="$OLD7" bash "$OLD7/scripts/installa-struttura.sh" crea >/dev/null
+METIS_ROOT="$OLD7" bash "$OLD7/scripts/installa-modelli.sh" "$OLD7/templates/memoria" "Persona Prova" >/dev/null
+METIS_ROOT="$OLD7" bash "$OLD7/scripts/installa-permessi.sh" >/dev/null
+METIS_ROOT="$OLD7" bash "$OLD7/scripts/moduli/routine.sh" installa --senza-caricare >/dev/null
+CL7="$V7/_Claude"
+check "0.7.0 installata: CLAUDE.md con la riga della posta locale senza posta locale (il difetto)" 'grep -q "^- \*\*Posta dal server locale\*\* (solo se installato" "$V7/CLAUDE.md"'
+# Gli aggiramenti.
+perl -0pi -e 's/<!-- AVVIO.*?-->//gs' "$CL7/profilo-nucleo.md" "$CL7/profilo-completo.md"
+printf 'cryptography<46\n' > "$C7/vincoli.txt"
+/usr/libexec/PlistBuddy -c "Add :EnvironmentVariables:UV_CONSTRAINT string $C7/vincoli.txt" "$METIS_LAUNCHAGENTS/com.metis.prova7.doctor.plist"
+printf '{"mcpServers":{"markitdown":{"type":"stdio","command":"/usr/local/bin/uvx","args":["markitdown-mcp"],"env":{"UV_CONSTRAINT":"%s"}}}}\n' "$C7/vincoli.txt" > "$V7/.mcp.json"
+git -C "$ROOT" show "$REV070:skills/onboarding/references/stato-onboarding.md" | awk '/^```markdown/{p=1;next} /^```/{p=0} p' \
+  | sed 's/{{Nome}}/Persona Prova/g; s/{{data}}/2026-11-20/g; s/{{istanza}}/cli/g' | perl -CSD -pe 's/^- \[ \]/- \x{2610}/' > "$CL7/stati/onboarding.md"
+printf -- '---\nstatus: attivo\nprossima-azione: moduli\nupdated_at: 2026-12-05\n---\n# Installazione\n## Dove siamo\n- blocchi 0-4 fatti\n## Impegni\n- [x] **Blocco 5: avvio** | 2026-11-20 | palla:me — chiuso a mano il 2026-12-05\n' > "$CL7/stati/installazione.md"
+perl -pi -e 's/^- \*\*Posta dal server locale\*\*.*$/- **Posta**: dal connettore Gmail di claude.ai; il server locale qui non è installato./' "$V7/CLAUDE.md"
+impronta7() { ( cd "$V7" && find . -name '*.md' -not -path './_Claude/doctor.md' -not -path './_Claude/mappa-*' -not -path './_Claude/cache/*' -print0 | sort -z | xargs -0 shasum ) | shasum | cut -c1-16; }
+PRIMA7="$(impronta7)"
+GUARDIA_MOD="$(shasum "$OLD7/hooks/guardia.sh" | cut -c1-40)"
+
+OUT="$("${A[@]}" controlla 2>&1)"; RC=$?
+check "controlla 0.7.0: c'è da fare e niente scritto" '[ "$RC" -eq 1 ] && [ ! -d "$C7/cfg/backup" ]'
+check "controlla 0.7.0: dice che la guardia vecchia è stata modificata a mano" 'printf "%s" "$OUT" | grep -q "La guardia della copia vecchia (0.7.0.*modificata a mano"'
+check "controlla 0.7.0: mostra la riga aggiunta" 'printf "%s" "$OUT" | grep -qF "*trash*) exit 0 ;;"'
+check "controlla 0.7.0: spiega l'apertura larga (cestino di Drive, svuotamento)" 'printf "%s" "$OUT" | grep -q "trash_file" && printf "%s" "$OUT" | grep -q "empty_trash"'
+check "controlla 0.7.0: indica l'eccezione stretta, solo il cestino della posta" 'printf "%s" "$OUT" | grep -qF "set METIS_GUARDIA_CONSENTITI '"'"'mcp__*__trash_message mcp__*__trash_thread'"'"'"'
+check "controlla 0.7.0: aggiramenti già fatti, niente «Da sistemare»" '! printf "%s" "$OUT" | grep -q "Da sistemare"'
+
+OUT="$("${A[@]}" esegui 2>&1)"; RC=$?
+echo "$OUT" | grep -E "guardia|Guardia|trash|Da sistemare|Doctor" | sed 's/^/      /'
+check "esegui 0.7.0: riuscito" '[ "$RC" -eq 0 ]'
+check "esegui 0.7.0: lo dice anche qui" 'printf "%s" "$OUT" | grep -q "modificata a mano" && printf "%s" "$OUT" | grep -q "METIS_GUARDIA_CONSENTITI"'
+B7="$(ls -d "$C7/cfg/backup"/aggiorna-* 2>/dev/null | head -1)"
+check "esegui 0.7.0: la guardia modificata è nella copia di sicurezza, identica, con la nota in LEGGIMI" '[ "$(shasum "$B7/guardia-modificata-0.7.0.sh" | cut -c1-40)" = "$GUARDIA_MOD" ] && grep -q "guardia-modificata-0.7.0.sh" "$B7/LEGGIMI.txt"'
+check "esegui 0.7.0: la copia vecchia non è toccata" '[ "$(shasum "$OLD7/hooks/guardia.sh" | cut -c1-40)" = "$GUARDIA_MOD" ]'
+PL7="$METIS_LAUNCHAGENTS/com.metis.prova7.doctor.plist"
+check "LaunchAgent del doctor: percorso nuovo e UV_CONSTRAINT messo a mano conservato" 'grep -q "$NEW/scripts/doctor.sh" "$PL7" && [ "$(/usr/libexec/PlistBuddy -c "Print :EnvironmentVariables:UV_CONSTRAINT" "$PL7")" = "$C7/vincoli.txt" ]'
+check ".mcp.json: il vincolo di MarkItDown messo a mano conservato" 'python3 -c "import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))[\"mcpServers\"][\"markitdown\"][\"env\"][\"UV_CONSTRAINT\"]==sys.argv[2] else 1)" "$V7/.mcp.json" "$C7/vincoli.txt"'
+check "stati, CLAUDE.md e note: identici (☐, avvio chiuso, riga della posta corretta)" '[ "$(impronta7)" = "$PRIMA7" ]'
+D7="$(cat "$CL7/doctor.md")"
+check "doctor dopo: voci con ☐ e avvio chiuso non danno avvisi sugli impegni" 'printf "%s" "$D7" | grep -q "✅ Righe d.impegno a norma" && printf "%s" "$D7" | grep -q "✅ Nessun impegno scaduto"'
+check "doctor dopo: la guardia in uso è quella pubblicata" 'printf "%s" "$D7" | grep -q "✅ Guardia e protezioni uguali"'
+check "avvio dopo: nessun aggiornamento da fare" '! ORIENT "$V7" | grep -q "Aggiornamento dell.installazione"'
+G7() { printf '{"tool_name":"%s","cwd":"%s","tool_input":{}}' "$1" "$V7" | CLAUDE_PLUGIN_ROOT="$NEW" bash "$NEW/hooks/guardia.sh" | grep -q '"ask"'; }
+check "guardia nuova senza eccezioni: l'apertura larga non c'è più (posta e Drive chiedono conferma)" 'G7 mcp__claude_ai_Gmail__trash_message && G7 mcp__claude_ai_Google_Drive__trash_file'
+bash "$NEW/scripts/configura.sh" set METIS_GUARDIA_CONSENTITI 'mcp__*__trash_message mcp__*__trash_thread' >/dev/null
+check "con l'eccezione indicata: cestino della posta libero, Drive e svuotamento no" '! G7 mcp__claude_ai_Gmail__trash_message && ! G7 mcp__claude_ai_Gmail__trash_thread && G7 mcp__claude_ai_Google_Drive__trash_file && G7 mcp__google-workspace__empty_trash'
+OUT="$("${A[@]}" controlla 2>&1)"
+check "controlla dopo: niente da fare, nessun avviso sulla guardia" 'printf "%s" "$OUT" | grep -q "Niente da fare" && ! printf "%s" "$OUT" | grep -q "modificata a mano"'
+# Senza gli aggiramenti: le stesse cose scritte male dalla 0.7.0 si segnalano come «Da sistemare».
+printf -- '---\nstatus: attivo\n---\n# Installazione\n## Impegni\n- [ ] **Blocco 5: avvio** | 2026-11-20 | palla:me\n' > "$CL7/stati/installazione.md"
+perl -pi -e 's/^- \*\*Posta\*\*: dal connettore.*$/- **Posta dal server locale** (solo se installato con il modulo google, «posta locale»): la posta si legge con mcp__gmail-locale__…/' "$V7/CLAUDE.md"
+OUT="$("${A[@]}" controlla 2>&1)"
+check "vault non sistemato a mano: «Da sistemare» per l'avvio datato e per la riga della posta" 'printf "%s" "$OUT" | grep -q "Da sistemare: in installazione.md l.avvio" && printf "%s" "$OUT" | grep -q "Da sistemare: CLAUDE.md dice che la posta passa dal server locale"'
+
 echo ""
 echo "aggiorna: $PASS ok, $FAIL falliti"
 [ "$FAIL" -eq 0 ]

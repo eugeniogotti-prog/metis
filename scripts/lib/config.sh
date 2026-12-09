@@ -181,3 +181,23 @@ metis_giorno_file() {  # metis_giorno_file <file> → YYYY-MM-DD della modifica
   local s; s=$(metis_mtime "$1") || return 1; [ -n "$s" ] || return 1
   date -r "$s" '+%Y-%m-%d' 2>/dev/null || date -d "@$s" '+%Y-%m-%d'
 }
+
+# Righe d'impegno aperte: le caselle «- [ ]» delle sole sezioni «## Impegni» degli stati dati (0.7.1). Prima si contava
+# ogni casella del file, e le voci rimandate dell'onboarding («Da completare nell'uso») risultavano impegni senza palla.
+# La sezione finisce al titolo successivo di primo o secondo livello; i sottotitoli («### …») ne fanno parte.
+metis_impegni_aperti() {
+  awk 'FNR == 1 { s = 0 } /^# |^## /{ s = ($0 ~ /^## Impegni/) } s && /^- \[ \]/' "$@" 2>/dev/null
+}
+
+# Vero se il log di sessione del giorno racconta almeno una sessione: qualcosa di scritto fuori dai resoconti dei giri
+# automatici («## HH:MM — giro automatico …», che metis-agent.sh aggiunge ogni giorno). Prima di 0.7.1 bastava che il
+# file esistesse, e i giri lo creavano tutti i giorni: una sessione chiusa senza «chiudi sessione» non si vedeva più.
+metis_log_coperto() {  # metis_log_coperto YYYY-MM-DD
+  local f="$METIS_CL/sessioni/$1.md"
+  [ -f "$f" ] || return 1
+  awk 'NR == 1 && $0 == "---" { fm = 1; next }
+       fm { if ($0 == "---") fm = 0; next }
+       /^#/ { giro = ($0 ~ /^## .*giro automatico/); next }
+       !giro && $0 ~ /[^[:space:]]/ && $0 !~ /^<!--.*-->$/ { n++ }
+       END { exit (n > 0 ? 0 : 1) }' "$f"
+}

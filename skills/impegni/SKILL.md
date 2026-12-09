@@ -19,7 +19,7 @@ I comandi `grep` di questa skill si lanciano dalla radice del vault con `$CL` im
 
 Dentro la sezione: aperti in cima, chiusi in coda sotto `**Fatti:**`. I chiusi restano nel file, perché la prova di una chiusura sta spesso nelle righe vicine.
 
-Le caselle aperte `- [ ]` si scrivono solo nella sezione `## Impegni`. Il doctor controlla ogni riga che inizia con `- [ ]` in tutto il file, e una casella aperta nel log o nelle note conta come impegno.
+Le caselle aperte `- [ ]` si scrivono solo nella sezione `## Impegni`. Il doctor e l'orientamento all'avvio contano solo quelle (dalla 0.7.1): una casella aperta nel log o nelle note sfugge ai conteggi, ma i `grep` di questa skill la trovano e la scambiano per un impegno. Le liste che non sono impegni (per esempio le voci rimandate dell'onboarding) usano `☐` e `☑`.
 
 **Il formato della riga.** È quello che leggono il doctor e l'hook di avvio; una riga che se ne scosta resta invisibile ai conteggi o viene segnalata come malformata.
 ```

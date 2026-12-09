@@ -13,7 +13,7 @@ Un nome finito in un commit già pubblicato non si toglie correggendo il file: r
 ## Prima di ogni push
 
 1. Le prove passano: `bash tests/test-installa.sh templates/memoria`, `bash tests/test-passo3.sh templates/memoria` e le altre in `tests/`.
-2. Il numero di versione è alzato in `.claude-plugin/plugin.json`.
+2. Il numero di versione è alzato in `.claude-plugin/plugin.json`, e subito dopo `python3 scripts/impronte.py scrivi` aggiunge a `hooks/impronte.txt` le impronte della guardia di questa versione (la prova `tests/test-aggiorna.sh` fallisce se mancano o non tornano).
 3. Il controllo è pulito: `bash tests/controlla-pubblicabile.sh`. Cerca segreti, percorsi e nomi nei file versionati, nelle modifiche in attesa e in tutti i messaggi di commit. I nomi da cercare stanno in un file **fuori dal repository** (`~/.config/metis-dev/nomi-vietati.txt`, oppure quello indicato in `METIS_NOMI_VIETATI`), una voce per riga: pubblicare la lista sarebbe la stessa fuga che il controllo vuole evitare. Le parole comuni che sono anche cognomi si mettono solo come nome completo.
 4. Il push lo fa solo chi mantiene il plugin, oppure una sessione di Claude che ha ricevuto da lui il via esplicito per quel push.
 

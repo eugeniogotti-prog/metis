@@ -28,7 +28,7 @@ L'esito va in una riga sotto «# Memo» nella nota del giorno: 🤖 se riuscito,
 
 ## Da dire al cliente
 
-- **Mac acceso e sveglio agli orari.** Se a quell'ora il Mac dorme, macOS esegue il giro al risveglio; se è spento, il giro salta. Su un server Linux i giri girano sempre, anche senza nessuno collegato, se c'è il linger (`sudo loginctl enable-linger <utente>`, una volta, all'allestimento); un giro saltato per un riavvio parte appena il server torna su.
+- **Mac acceso e sveglio agli orari.** Se a quell'ora il Mac dorme, macOS esegue il giro al risveglio; se è spento, il giro salta. Se il Mac va in stop durante un giro, il giro riprende al risveglio: dalla 0.7.1 un giro ha un tempo massimo (`METIS_GIRO_MINUTI_MAX`, 60 minuti di default, sonno compreso) e oltre si ferma con la riga «⚠️ metis-agent … fermato»; la data di partenza è scritta nel prompt, e se il giro finisce in un altro giorno la nota di quel giorno ha un avviso. Su un server Linux i giri girano sempre, anche senza nessuno collegato, se c'è il linger (`sudo loginctl enable-linger <utente>`, una volta, all'allestimento); un giro saltato per un riavvio parte appena il server torna su.
 - **Quota.** Ogni giro di Claude consuma la quota dell'abbonamento: un digest del mattino sul vault di prova ha richiesto circa 25 secondi.
 - **Login.** I connettori di claude.ai nei giri automatici funzionano finché il login di Claude Code resta valido; se scade, i giri falliscono e il doctor lo segnala. Il rimedio è aprire Claude Code e rifare `/login`.
 

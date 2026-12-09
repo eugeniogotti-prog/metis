@@ -17,7 +17,7 @@ printf 'METIS_VAULT=%s\nMETIS_LOG_DIR=%s/log\nMETIS_LABEL=com.metis.prova\nMETIS
 echo '{}' > "$T/cfg/permessi-routine.json"
 cat > "$T/claude-finto" <<'EOF'
 #!/bin/bash
-cat > /dev/null; echo "$*" >> "$(dirname "$0")/claude-args.txt"
+cat > "$(dirname "$0")/claude-prompt.txt"; echo "$*" >> "$(dirname "$0")/claude-args.txt"
 case "$*" in "mcp list"*)   # come Claude Code 2.1.319; SOLO_LISTA=1: i connettori ci sono solo qui (Linux senza schermo)
   st() { case "$1" in connected) echo "✔ Connected" ;; needs-auth) echo "! Needs authentication" ;; *) echo "✗ Failed to connect" ;; esac; }
   S="${STATO_CONNETTORI:-connected}"
@@ -37,6 +37,7 @@ case "${ESITO_FINTO:-ok}" in
   errore) printf '{"result":"login scaduto","is_error":true}' ;;
   negate) printf '{"result":"Inbox sistemata.","is_error":false,"permission_denials":[{"tool_name":"Bash","tool_input":{"command":"cd vault; cat nota.md"}},{"tool_name":"WebSearch","tool_input":{"query":"x"}}]}' ;;
   crash) exit 1 ;;
+  lento) exec sleep 30 ;;
 esac
 EOF
 chmod +x "$T/claude-finto"; export METIS_CLAUDE="$T/claude-finto"
@@ -72,6 +73,28 @@ printf 'METIS_FRONTMATTER_CHIAVI=date tags\nMETIS_TAG_PREFISSI=\n' >> "$METIS_CO
 bash "$ROOT/scripts/metis-agent.sh" daily-digest >/dev/null
 check "nota del giorno con le convenzioni del cliente (date, tag senza prefisso)" 'grep -q "^date: $OGGI" "$D" && grep -q "^- daily$" "$D" && ! grep -q "created_at" "$D"'
 mv "$D.bak" "$D"; printf 'METIS_FRONTMATTER_CHIAVI=created_at tags up\nMETIS_TAG_PREFISSI=tipo argomento contenuto status\n' >> "$METIS_CONFIG"
+
+echo "1b. Prompt, tempo massimo e giorno di fine del giro (0.7.1)"
+bash "$ROOT/scripts/metis-agent.sh" daily-digest >/dev/null
+PR="$T/claude-prompt.txt"
+check "prompt: «Scrivi in italiano»" 'grep -q "Scrivi in italiano" "$PR"'
+check "prompt: data di partenza e nota del giorno" 'grep -q "Data del giro: $OGGI, partito alle" "$PR" && grep -qF "$D" "$PR"'
+check "prompt: Telegram non configurato, detto dalla configurazione" 'grep -q "Telegram: non configurato" "$PR"'
+printf 'METIS_MODULI=telegram\n' >> "$METIS_CONFIG"; ( umask 077; printf 'TOKEN=finto\nCHAT_ID=1\n' > "$T/cfg/telegram" )
+bash "$ROOT/scripts/metis-agent.sh" daily-digest >/dev/null
+check "prompt: Telegram attivo con il comando di invio, se bot e chat sono configurati" 'grep -q "Telegram: modulo attivo" "$PR" && grep -q "metis_telegram.py\\\" invia" "$PR"'
+rm -f "$T/cfg/telegram"
+N0=$(grep -c "⚠️ metis-agent" "$D")
+S0=$(date +%s)
+ESITO_FINTO=lento METIS_GIRO_SECONDI_MAX=2 METIS_GIRO_PASSO=1 bash "$ROOT/scripts/metis-agent.sh" daily-digest >/dev/null 2>&1; RC=$?
+S1=$(date +%s)
+check "giro oltre il tempo massimo: fermato in pochi secondi, codice 1" '[ "$RC" = 1 ] && [ $((S1 - S0)) -lt 15 ]'
+check "giro fermato: riga ⚠️ metis-agent «fermato» nella nota del giorno" 'grep -q "⚠️ metis-agent .* daily-digest: fermato dopo" "$D" && [ "$(grep -c "⚠️ metis-agent" "$D")" -gt "$N0" ]'
+DOMANI=$(date -v+1d +%F 2>/dev/null || date -d tomorrow +%F)
+METIS_PROVA_GIORNO_FINE="$DOMANI" bash "$ROOT/scripts/metis-agent.sh" daily-digest >/dev/null
+check "giro finito il giorno dopo: esito nella nota del giorno di partenza" '[ "$(grep -c "🤖 .* daily-digest: Digest scritto" "$D")" -ge 3 ]'
+check "giro finito il giorno dopo: avviso nella nota del giorno di fine" 'grep -q "⚠️ .* giro daily-digest del $OGGI .* finito solo oggi" "$T/vault/Journal/$DOMANI.md" && ! grep -q "⚠️ metis-agent" "$T/vault/Journal/$DOMANI.md"'
+rm -f "$T/vault/Journal/$DOMANI.md"
 
 echo "2. Il doctor vede i giri falliti di ieri"
 IERI=$(date -v-1d +%F); cp "$D" "$T/vault/Journal/$IERI.md"

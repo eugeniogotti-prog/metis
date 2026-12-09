@@ -49,4 +49,4 @@ In `CLAUDE.md` il segnaposto `{{COMPILARE: i temi del lavoro}}` si sostituisce c
 - `grep -E '<!-- COMPILARE|\{\{COMPILARE'` su `CLAUDE.md` e su `profilo-completo.md`: nessun risultato.
 - Ogni asserzione della scheda di dominio ha fonte, grado di verifica e data.
 - Autorevisione, livello 1.
-- Stato `onboarding.md`: spuntate in «Da completare nell'uso» le voci fatte (scheda di dominio, temi), con la data; «Lavori attivi» e contatori di `_Claude.md` aggiornati.
+- Stato `onboarding.md`: chiuse in «Da completare nell'uso» le voci fatte (scheda di dominio, temi), nella forma `- ☑ … · fatto YYYY-MM-DD`; «Lavori attivi» e contatori di `_Claude.md` aggiornati.

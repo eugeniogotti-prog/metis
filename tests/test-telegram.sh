@@ -19,7 +19,7 @@ printf 'nota comprare il toner per lo studio' > "$T/finto/trascrizione.txt"
 printf 'byte del vocale' > "$T/finto/file/voce1"; printf '%%PDF-1.4 finto' > "$T/finto/file/doc1"
 cat > "$T/claude-finto" <<'EOF'
 #!/bin/bash
-PROMPT=$(cat); echo "$* | $(printf '%s' "$PROMPT" | tail -1)" >> "$(dirname "$0")/claude-chiamate.txt"
+PROMPT=$(cat); echo "$* | $(printf '%s' "$PROMPT" | tail -1)" >> "$(dirname "$0")/claude-chiamate.txt"; printf '%s' "$PROMPT" > "$(dirname "$0")/claude-prompt.txt"
 printf '{"result":"Risposta di prova a: %s","session_id":"sessione-1"}' "$(printf '%s' "$PROMPT" | tail -1)"
 EOF
 chmod +x "$T/claude-finto"
@@ -158,6 +158,16 @@ chmod 644 "$T/esterni/tok"
 check "file del token troppo aperto: rifiutato" '! $TG invia "x" 2>/dev/null'
 chmod 600 "$T/esterni/tok"
 check "nessuna copia dei segreti nella cartella di configurazione" '[ ! -e "$T/cfg/telegram" ] && [ ! -e "$T/cfg/groq" ]'
+
+echo "9. Configurato senza rete, e prompt della conversazione (0.7.1)"
+check "configurato: token e chat dai file, codice 0, senza mostrarli" '$TG configurato | grep -q "configurato: token e chat salvati" && ! $TG configurato | grep -q "123:finto"'
+kill $SRV 2>/dev/null; wait $SRV 2>/dev/null
+check "configurato: nessuna chiamata a Telegram (servizio finto spento)" '$TG configurato >/dev/null'
+mv "$T/esterni/chat" "$T/esterni/chat.via"
+check "configurato: senza la chat, codice 1 e il motivo" '! $TG configurato >"$T/cf.out" && grep -q "manca la chat" "$T/cf.out"'
+mv "$T/esterni/chat.via" "$T/esterni/chat"
+check "prompt del bot: «Scrivi in italiano»" 'grep -q "Scrivi in italiano" "$T/claude-prompt.txt"'
+check "prompt del bot: comandi semplici, Read, Grep e Glob" 'grep -q "Comandi di shell semplici" "$T/claude-prompt.txt" && grep -q "Read, Grep e Glob" "$T/claude-prompt.txt"'
 
 echo ""
 echo "Esito: $PASS passati, $FAIL falliti"

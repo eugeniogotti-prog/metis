@@ -48,6 +48,8 @@ Una riga: le fonti lette (✓) e quelle saltate (✗) con il motivo. Per ogni fo
 
 ## Messaggio sul telefono (solo con il modulo Telegram)
 
+Il modulo c'è se lo dice la configurazione, come per il mattino (`SKILL.md`, «Messaggio sul telefono»), mai lo stato di un lavoro.
+
 Dopo aver scritto e riletto la sezione: due righe su che cosa è entrato oggi, una sola delle tre domande (la più viva), una riga che dice che le altre sono nella nota del giorno. Con lo script del plugin: `python3 <cartella del plugin>/scripts/telegram/metis_telegram.py invia "testo"` (la cartella del plugin è scritta in testa al prompt del giro). In una giornata vuota non si manda.
 
 ## Chiusura

@@ -15,6 +15,12 @@
 # Che cosa non tocca: profilo, stati, correzioni, decisioni, regole di metodo, schede di dominio, CLAUDE.md, note e
 # modelli già compilati; la configurazione resta com'è. L'onboarding non si rifà.
 # Copia di sicurezza: <cartella della configurazione>/backup/aggiorna-AAAAMMGG-HHMMSS/, con LEGGIMI.txt per rimettere a posto.
+# Controlli in più (0.7.1), in «controlla» e in «esegui», che non cambiano niente da soli:
+#   - la guardia della copia vecchia modificata a mano: lo dice, con le righe aggiunte, e indica l'eccezione equivalente
+#     nella configurazione (METIS_GUARDIA_CONSENTITI); «esegui» ne mette una copia nella copia di sicurezza;
+#   - «Da sistemare»: ciò che le versioni precedenti hanno scritto nel vault in modo sbagliato (l'avvio come impegno
+#     datato, la riga sulla posta locale senza posta locale, i vincoli di MarkItDown su un Mac Intel). Lo sistema Claude
+#     con il sì del cliente (skill installa, «Aggiornare un'installazione»).
 # Uscita: 0 fatto, o niente da fare; 1 «controlla» ha trovato qualcosa da fare, o un passo non è riuscito;
 #         2 nessuna installazione da aggiornare (configurazione, vault o profilo assenti).
 
@@ -26,7 +32,7 @@ export METIS_ROOT
 source "$METIS_ROOT/scripts/lib/config.sh"
 
 AZ="${1:-}"
-case "$AZ" in controlla|esegui|togli-terminale) ;; *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;; esac
+case "$AZ" in controlla|esegui|togli-terminale) ;; *) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;; esac
 
 versione() { sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1/.claude-plugin/plugin.json" 2>/dev/null | head -1; }
 VERS="$(versione "$METIS_ROOT")"
@@ -134,10 +140,66 @@ riepilogo() {
   done
 }
 
+# La guardia delle copie vecchie: uguale a quella pubblicata con la sua versione, o modificata a mano? (0.7.1)
+# Una modifica non passa alla versione nuova: va detta, con l'eccezione equivalente da scrivere nella configurazione.
+ESEMPIO_POSTA='mcp__*__trash_message mcp__*__trash_thread'
+GUARDIE_MODIFICATE=()
+guardie_vecchie() {
+  local r out rc agg
+  for r in ${VECCHIE[@]+"${VECCHIE[@]}"}; do
+    if [ ! -d "$r" ]; then
+      echo "Guardia della copia vecchia: non controllabile, la cartella $r non c'è più. Se vi era stata modificata a mano, la modifica non vale più; le eccezioni ora si scrivono nella configurazione (METIS_GUARDIA_CONSENTITI)."
+      continue
+    fi
+    out=$(python3 "$METIS_ROOT/scripts/impronte.py" controlla "$r" 2>/dev/null); rc=$?
+    case "$rc" in
+      0) echo "Guardia della copia vecchia ($(versione "$r")): com'era stata pubblicata." ;;
+      1) printf '%s\n' "$out" | grep -q 'hooks/guardia.sh' || continue
+         GUARDIE_MODIFICATE+=("$r")
+         echo "⚠️  La guardia della copia vecchia ($(versione "$r"), $r/hooks/guardia.sh) è stata modificata a mano. Questa versione non porta con sé la modifica: le protezioni tornano quelle pubblicate."
+         agg=$(python3 "$METIS_ROOT/scripts/impronte.py" aggiunte "$r" hooks/guardia.sh 2>/dev/null)
+         if [ -n "$agg" ]; then echo "   Righe che la versione nuova non ha:"; printf '%s\n' "$agg" | head -10 | sed 's/^/     /'; fi
+         if printf '%s\n' "$agg" | grep -q 'trash'; then
+           echo "   Una di queste lascia passare senza conferma ogni strumento con «trash» nel nome: anche il cestino di Drive (trash_file) e lo svuotamento del cestino (empty_trash), non solo la posta."
+           echo "   Equivalente stretto, solo il cestino della posta, nella configurazione e non nel file del plugin:"
+           echo "     bash \"$METIS_ROOT/scripts/configura.sh\" set METIS_GUARDIA_CONSENTITI '$ESEMPIO_POSTA'"
+         else
+           echo "   Le eccezioni alle conferme per cancellazioni e cestino si scrivono nella configurazione, METIS_GUARDIA_CONSENTITI (in testa a hooks/guardia.sh); per esempio, solo il cestino della posta: '$ESEMPIO_POSTA'."
+         fi ;;
+      *) echo "Guardia della copia vecchia ($(versione "$r")): versione senza impronte, confronto non fatto." ;;
+    esac
+  done
+}
+
+# Ciò che le versioni precedenti hanno scritto nel vault in modo sbagliato: si segnala, non si tocca (0.7.1).
+da_sistemare() {
+  local f c
+  # L'avvio scritto come impegno datato nello stato dell'installazione (skill installa fino alla 0.7.0).
+  for f in "$METIS_CL"/stati/*.md; do
+    [ -f "$f" ] || continue
+    metis_impegni_aperti "$f" | grep -iE 'avvio' | grep -qE '\| *[0-9]{4}-[0-9]{2}-[0-9]{2} *\| *palla:me' \
+      && echo "Da sistemare: in $(basename "$f") l'avvio è un impegno datato palla:me, che risulta scaduto ogni giorno. L'avvio non è un impegno: chiudere la riga («fatto» se il profilo non ha più sezioni AVVIO, altrimenti spostarla in «Dove siamo» senza data)."
+  done
+  # La riga sulla posta dal server locale dove il server locale non c'è (modello del CLAUDE.md fino alla 0.7.0).
+  if [ "${METIS_POSTA:-connettori}" != locale ]; then
+    for c in "$METIS_VAULT/CLAUDE.md" "$METIS_VAULT/CLAUDE.local.md"; do
+      grep -q '^- \*\*Posta dal server locale\*\* (solo se installato' "$c" 2>/dev/null \
+        && echo "Da sistemare: $(basename "$c") dice che la posta passa dal server locale e che il connettore Gmail è bloccato, ma qui la posta è dei connettori (METIS_POSTA): togliere quella riga."
+    done
+  fi
+  # MarkItDown su un Mac Intel senza vincoli per uv: il server non parte e il controllo fallisce.
+  if printf ' %s ' "${METIS_MODULI:-}" | grep -q ' markitdown ' && [ "$(metis_sistema)" = Darwin ] && [ "${METIS_ARCH:-$(uname -m)}" = x86_64 ] \
+     && ! grep -q 'UV_CONSTRAINT' "$METIS_VAULT/.mcp.json" 2>/dev/null; then
+    echo "Da sistemare: Mac Intel e MarkItDown senza vincoli per uv: bash \"$METIS_ROOT/scripts/moduli/markitdown.sh\" installa (aggiunge i vincoli e tiene il resto)."
+  fi
+}
+
 case "$AZ" in
 controlla)
   [ -f "$PROFILO" ] || { riepilogo; echo "Profilo assente ($PROFILO): non è un'installazione da aggiornare. Skill installa."; exit 2; }
   riepilogo
+  guardie_vecchie
+  da_sistemare
   DAFARE=0; [ "${#VECCHIE[@]}" -gt 0 ] && DAFARE=1
   for t in ${TERM[@]+"${TERM[@]}"}; do IFS=$'\t' read -r id ip v <<<"$t"; [ "$(cd "$ip" 2>/dev/null && pwd -P)" = "$METIS_ROOT" ] || DAFARE=1; done
   [ "$DAFARE" -eq 0 ] && echo "Niente da fare."
@@ -165,6 +227,14 @@ esegui)
     && printf 'cartella-di-claude.tgz → %s/%s (estrarre con: tar -xzf cartella-di-claude.tgz -C "%s")\n' "$METIS_VAULT" "$METIS_RUOLO_CLAUDE" "$METIS_VAULT" >> "$B/LEGGIMI.txt"
   { echo; echo "Per tornare a com'era: copiare ogni file al suo posto, poi ricaricare gli automatismi (Mac: launchctl bootout e bootstrap; Linux: systemctl --user daemon-reload e restart)."; } >> "$B/LEGGIMI.txt"
   echo "Copia di sicurezza: $B"
+  # La guardia modificata a mano della copia vecchia: niente si perde senza dirlo (0.7.1).
+  guardie_vecchie
+  for r in ${GUARDIE_MODIFICATE[@]+"${GUARDIE_MODIFICATE[@]}"}; do
+    g="$B/guardia-modificata-$(versione "$r").sh"
+    cp -p "$r/hooks/guardia.sh" "$g" && printf '%s → guardia modificata a mano della copia %s: non si rimette, è solo da consultare\n' "$(basename "$g")" "$r" >> "$B/LEGGIMI.txt" \
+      && echo "   Copia della guardia modificata: $g"
+  done
+  da_sistemare
 
   # 2. Percorsi: copia vecchia → questa copia, in ogni stringa delle regole e dei .mcp.json (la struttura resta com'è).
   ERR=0

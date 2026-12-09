@@ -127,4 +127,4 @@ Ogni rilievo fatto con il gesto diventa un caso in `correzioni.md` e, se è di s
 - Nomi di terzi e cifre: si fa l'elenco dei nomi propri e delle cifre visti nei documenti d'esempio e lo si cerca nei due file del profilo: nessun risultato (il nome del cliente, in «Chi sono», è atteso).
 - Nessuna frase di più di dieci parole copiata da un documento.
 - Autorevisione, livello 1.
-- Stato `onboarding.md`: spuntata la voce «Stile dai documenti d'esempio» in «Da completare nell'uso», con la data; se le regole `[di partenza]` sono finite, anche la tappa 2.
+- Stato `onboarding.md`: chiusa la voce «Stile dai documenti d'esempio» in «Da completare nell'uso» (`- ☑ … · fatto YYYY-MM-DD`); se le regole `[di partenza]` sono finite, anche la tappa 2.

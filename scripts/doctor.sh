@@ -144,7 +144,7 @@ else
           elif [[ "$DEC" < "$OGGI" ]]; then DECADUTE=$((DECADUTE+1)); fi ;;
         *) MALFORMATE=$((MALFORMATE+1)) ;;
       esac
-    done < <(grep -E '^- \[ \]' "$f" 2>/dev/null)
+    done < <(metis_impegni_aperti "$f")   # solo le caselle delle sezioni «## Impegni» (0.7.1)
     ULTIMA=$(grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' "$f" 2>/dev/null | awk -v t="$OGGI" '$1 <= t' | sort | tail -1)
     if [ -n "$ULTIMA" ]; then
       E=$(metis_epoch "$ULTIMA")
@@ -202,6 +202,26 @@ if bash "$SRV" esiste telegram 2>/dev/null; then
   fi
 fi
 
+# --- Protezioni (0.7.1): i file della guardia come li ha pubblicati la versione, e le eccezioni della configurazione ---
+# Una guardia modificata a mano vale finché la copia resta questa, e nessuno la rivede: l'aggiornamento la sostituisce.
+# Le eccezioni si scrivono in METIS_GUARDIA_CONSENTITI (hooks/guardia.sh, in testa).
+sec "Protezioni"
+IMPR=$(python3 "$METIS_ROOT/scripts/impronte.py" controlla "$METIS_ROOT" 2>/dev/null); RCI=$?
+case "$RCI" in
+  0) add ok "Guardia e protezioni uguali a quelle pubblicate con la versione" ;;
+  1) add warn "File di protezione modificati rispetto alla versione installata: $(printf '%s\n' "$IMPR" | cut -f2 | paste -sd ',' - | sed 's/,/, /g'). Una modifica fatta a mano vale finché la copia resta questa e si perde all'aggiornamento; le eccezioni vanno in METIS_GUARDIA_CONSENTITI (per esempio solo il cestino della posta: mcp__*__trash_message mcp__*__trash_thread). Righe diverse: python3 \"$METIS_ROOT/scripts/impronte.py\" controlla" ;;
+  *) add info "Impronte della guardia non disponibili per questa versione: confronto non fatto" ;;
+esac
+if [ -n "${METIS_GUARDIA_CONSENTITI:-}" ]; then
+  VALIDE=""; NONVALIDE=""
+  read -r -a VOCI_ <<< "$METIS_GUARDIA_CONSENTITI"
+  for v in ${VOCI_[@]+"${VOCI_[@]}"}; do
+    if [[ "$v" =~ ^mcp__[A-Za-z0-9_.*-]+__[A-Za-z0-9_-]+$ ]]; then VALIDE="$VALIDE $v"; else NONVALIDE="$NONVALIDE $v"; fi
+  done
+  [ -n "$VALIDE" ] && add info "Eccezioni della guardia (cancellazioni senza conferma):$VALIDE"
+  [ -n "$NONVALIDE" ] && add warn "Eccezioni della guardia non valide, ignorate:$NONVALIDE (ogni voce nomina un'azione precisa, per esempio mcp__*__trash_message)"
+fi
+
 # --- Segreti in chiaro nel vault (6/10/2026) ---
 # trascrizione.py oscura token e chiavi quando stampa; questo è il controllo dietro: un segreto incollato in una nota,
 # in un log o in un file arrivato da fuori si vede il giorno dopo. Si stampano solo file e tipo, mai il segreto.
@@ -243,7 +263,10 @@ fi
 # --- Log di sessione: se ieri si è lavorato nel vault, il log di ieri deve esserci ---
 sec "Log di sessione"
 TOCCATE_IERI=$(find "$METIS_VAULT" -maxdepth 5 -name "*.md" -newermt "$IERI" ! -newermt "$OGGI" -not -path "*/.obsidian/*" 2>/dev/null | conta)
-if [ -f "$CL/sessioni/$IERI.md" ]; then add ok "Log di sessione di ieri presente"
+# Il log che contiene solo i resoconti dei giri automatici non dice niente delle sessioni (0.7.1): quelle chiuse senza log
+# le trova l'orientamento all'avvio, dalle trascrizioni di Claude Code, giorno per giorno.
+if metis_log_coperto "$IERI"; then add ok "Log di sessione di ieri presente"
+elif [ -f "$CL/sessioni/$IERI.md" ]; then add info "Nel log di ieri solo i giri automatici: le sessioni chiuse senza log le segnala l'orientamento all'avvio"
 elif [ "$TOCCATE_IERI" -gt 0 ]; then add warn "Ieri sono state toccate $TOCCATE_IERI note ma manca sessioni/$IERI.md: la routine di chiusura è saltata"
 else add ok "Ieri nessuna attività nel vault, nessun log atteso"; fi
 

@@ -171,6 +171,51 @@ check "fonti in disordine: solo avvisi, doctor senza rosso" 'METIS_CONFIG="$T/c5
 rm -rf "$F5"
 check "cartella fonti assente: informazione, non avviso" 'd5 | grep -q "ℹ️ Cartella fonti non ancora creata"'
 
+echo "7. Impegni contati solo nella sezione «## Impegni»; voci rimandate dell'onboarding (0.7.1)"
+V7="$T/vault sette"; M7="$T/mem7"
+installa "$V7" "$M7" "_Claude" "0 - Inbox" >/dev/null
+config "$T/c7" "$V7" "$M7"
+d7() { METIS_CONFIG="$T/c7" bash "$ROOT/scripts/doctor.sh" >/dev/null 2>"$T/d7.err"; cat "$V7/_Claude/doctor.md"; }
+h7() { echo "{\"cwd\":\"$V7\"}" | METIS_CONFIG="$T/c7" bash "$ROOT/hooks/session-orient.sh"; }
+# Lo stato dell'onboarding com'era nel modello della 0.7.0: voci rimandate con «- [ ]» fuori da «## Impegni».
+SO="$ROOT/skills/onboarding/references/stato-onboarding.md"
+git -C "$ROOT" show 7add5d2:skills/onboarding/references/stato-onboarding.md 2>/dev/null | awk '/^```markdown/{p=1;next} /^```/{p=0} p' > "$V7/_Claude/stati/onboarding.md"
+check "prova costruita: lo stato 0.7.0 ha quattro caselle fuori dagli impegni" '[ "$(grep -c "^- \[ \]" "$V7/_Claude/stati/onboarding.md")" = 4 ]'
+check "doctor: le voci rimandate non sono righe d'impegno malformate" 'd7 | grep -q "✅ Righe d.impegno a norma"'
+# Lo stesso stato con i segni sostituiti a mano da «- ☐», come in un'installazione 0.7.0 già aggirata.
+perl -CSD -pi -e 's/^- \[ \]/- \x{2610}/' "$V7/_Claude/stati/onboarding.md"
+check "doctor: stato con «- ☐» scritto a mano, a norma" '[ "$(grep -c "^- ☐" "$V7/_Claude/stati/onboarding.md")" = 4 ] && d7 | grep -q "✅ Righe d.impegno a norma"'
+# Il modello nuovo: nessuna casella fuori da «## Impegni».
+awk '/^```markdown/{p=1;next} /^```/{p=0} p' "$SO" | sed "s/{{Nome}}/Anna Rossi/g; s/{{data}}/$(date +%F)/g; s/{{istanza}}/cli/g" > "$V7/_Claude/stati/onboarding.md"
+check "modello 0.7.1: voci rimandate con ☐, nessuna casella «- [ ]»" '! grep -q "^- \[ \]" "$V7/_Claude/stati/onboarding.md" && [ "$(grep -c "^- ☐" "$V7/_Claude/stati/onboarding.md")" = 4 ]'
+check "doctor: modello 0.7.1 a norma" 'd7 | grep -q "✅ Righe d.impegno a norma"'
+# Dentro «## Impegni» il controllo resta quello di prima; fuori, una casella non conta più (né malformata né scaduta).
+printf -- '---\nstatus: attivo\n---\n# Lavoro\n## Dove siamo\n- [ ] appunto nel posto sbagliato | 2000-01-01 | palla:me\n## Impegni\n- [ ] senza palla\n- [ ] consegna | 2000-01-01 | palla:me\n### Sottogruppo\n- [ ] altro | 2000-01-02 | palla:me\n## Log\n- [ ] nel log\n' > "$V7/_Claude/stati/lavoro.md"
+D=$(d7)
+check "doctor: una riga senza palla nella sezione Impegni, segnalata" 'printf "%s" "$D" | grep -q "⚠️ 1 righe d.impegno senza palla"'
+check "doctor: scaduti solo quelli della sezione (anche sotto un sottotitolo)" 'printf "%s" "$D" | grep -q "⚠️ 2 impegni palla:me con la scadenza passata"'
+check "orientamento: scaduti solo quelli della sezione" 'h7 | grep -q "^- 2 impegni palla:me con la scadenza passata"'
+check "doctor: stderr vuoto" '[ ! -s "$T/d7.err" ]'
+rm "$V7/_Claude/stati/lavoro.md"
+
+echo "8. Log di sessione: i soli giri automatici non contano come sessione (0.7.1)"
+IERI7=$(date -v-1d +%F 2>/dev/null || date -d yesterday +%F)
+printf '\n## 07:00 — giro automatico daily-digest (40 s)\n\nBriefing scritto.\n' > "$V7/_Claude/sessioni/$IERI7.md"
+check "doctor: log di ieri con i soli giri, informazione e non «presente»" 'd7 | grep -q "ℹ️ Nel log di ieri solo i giri automatici" && ! d7 | grep -q "✅ Log di sessione di ieri presente"'
+printf '\n## Sessione delle 10\n\nCosa ho fatto: la nota.\n' >> "$V7/_Claude/sessioni/$IERI7.md"
+check "doctor: con una sessione nel log, presente" 'd7 | grep -q "✅ Log di sessione di ieri presente"'
+
+echo "9. Protezioni: impronte della guardia ed eccezioni (0.7.1)"
+check "doctor: guardia uguale a quella pubblicata" 'd7 | grep -q "✅ Guardia e protezioni uguali"'
+rsync -a --exclude .git --exclude prove "$ROOT/" "$T/plugin7/"
+printf '      *trash*) exit 0 ;;\n' >> "$T/plugin7/hooks/guardia.sh"
+D=$(METIS_CONFIG="$T/c7" bash "$T/plugin7/scripts/doctor.sh" >/dev/null 2>&1; cat "$V7/_Claude/doctor.md")
+check "doctor: guardia modificata a mano, avviso con il file e la via della configurazione" 'printf "%s" "$D" | grep -q "⚠️ File di protezione modificati rispetto alla versione installata: hooks/guardia.sh" && printf "%s" "$D" | grep -q "METIS_GUARDIA_CONSENTITI"'
+config "$T/c7" "$V7" "$M7" "METIS_GUARDIA_CONSENTITI=mcp__*__trash_message *trash*"
+D=$(d7)
+check "doctor: eccezioni valide elencate, quelle troppo larghe segnalate" 'printf "%s" "$D" | grep -q "ℹ️ Eccezioni della guardia (cancellazioni senza conferma): mcp__\*__trash_message" && printf "%s" "$D" | grep -q "⚠️ Eccezioni della guardia non valide, ignorate: \*trash\*"'
+check "tabella delle impronte: c'è la versione di plugin.json e torna" 'python3 "$ROOT/scripts/impronte.py" controlla "$ROOT" >/dev/null'
+
 echo ""
 echo "Esito: $PASS passati, $FAIL falliti"
 [ "$FAIL" -eq 0 ]

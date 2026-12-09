@@ -35,11 +35,11 @@ up:
 - Avvio da cominciare.
 
 ## Da completare nell'uso
-<!-- Voci rimandate: si fanno solo quando servono (skill onboarding, «Nell'uso, solo se necessario»). Non sono impegni: niente data, palla o promemoria. Una voce fatta si spunta con la data. -->
-- [ ] Sezioni vuote del profilo · alla prima occasione in cui un compito ne ha bisogno
-- [ ] Stile dai documenti d'esempio · solo se {{Nome}} lo chiede o se le correzioni di stile si ripetono
-- [ ] Prima scheda di dominio · alla prima norma o fonte del campo usata in un lavoro
-- [ ] Temi per i tag · quando i lavori ne mostrano tre o più ricorrenti
+<!-- Voci rimandate: si fanno solo quando servono (skill onboarding, «Nell'uso, solo se necessario»). Non sono impegni: niente data, palla o promemoria, e niente caselle «- [ ]», che sono degli impegni. Una voce fatta diventa «- ☑ … · fatto YYYY-MM-DD». -->
+- ☐ Sezioni vuote del profilo · alla prima occasione in cui un compito ne ha bisogno
+- ☐ Stile dai documenti d'esempio · solo se {{Nome}} lo chiede o se le correzioni di stile si ripetono
+- ☐ Prima scheda di dominio · alla prima norma o fonte del campo usata in un lavoro
+- ☐ Temi per i tag · quando i lavori ne mostrano tre o più ricorrenti
 
 ## Impegni
 

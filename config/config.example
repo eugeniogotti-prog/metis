@@ -56,6 +56,16 @@ METIS_ARCHIVIO_PER_ANNO=sì
 # Cartella dove spostare a fine lavoro le cartelle su disco; vuota = restano dove sono (consigliato).
 METIS_FONTI_ARCHIVIO=
 
+# Eccezioni della guardia (0.7.1): strumenti che cancellano o mettono nel cestino senza chiedere conferma, separati da
+# spazi. Solo cancellazioni e cestino, mai invii, inviti o condivisioni; ogni voce nomina un'azione precisa, il servizio
+# può essere «*». Esempio, solo il cestino della posta:
+# METIS_GUARDIA_CONSENTITI=mcp__*__trash_message mcp__*__trash_thread
+
+# Tempo massimo di un giro automatico, in minuti, sonno del Mac compreso (default 60).
+# METIS_GIRO_MINUTI_MAX=60
+# File dei vincoli di uv per MarkItDown su Mac Intel (default: uv-vincoli.txt accanto a questa configurazione).
+# METIS_UV_VINCOLI=~/.config/metis/uv-vincoli.txt
+
 # LaunchAgent: prefisso delle etichette e job installati.
 METIS_LABEL=com.metis.utente
 METIS_JOBS=daily-digest inbox-processor

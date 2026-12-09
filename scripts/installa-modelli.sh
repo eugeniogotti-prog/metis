@@ -104,6 +104,15 @@ if [ "${METIS_DOCUMENTI:-accanto}" = separati ] && [ -f "$MOD/varianti/documenti
   done
 fi
 
+# Posta (0.7.1): la riga sul server locale della posta resta solo con METIS_POSTA=locale. Prima restava sempre, con la
+# condizione scritta fra parentesi, e le sessioni dal bot ne deducevano che la posta mancasse. Se la posta locale arriva
+# dopo, la riga la rimette google.sh posta.
+if [ "${METIS_POSTA:-connettori}" != locale ]; then
+  for c in "$METIS_VAULT/CLAUDE.md" "$METIS_VAULT/CLAUDE.local.md"; do
+    printf '%s\n' "${COPIATI[@]}" | grep -qxF "$c" && perl -ni -e 'print unless /^- \*\*Posta dal server locale\*\*/' "$c"
+  done
+fi
+
 # Cartella riservata assente: si toglie la sezione dal CLAUDE.md appena copiato.
 for c in "$METIS_VAULT/CLAUDE.md" "$METIS_VAULT/CLAUDE.local.md"; do
   if [ -z "$METIS_RUOLO_RISERVATA" ] && printf '%s\n' "${COPIATI[@]}" | grep -qxF "$c"; then

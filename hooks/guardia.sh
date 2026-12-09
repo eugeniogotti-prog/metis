@@ -10,6 +10,12 @@
 # mcp__<identificativo>__<azione>, non mcp__claude_ai_<servizio>__<azione> come in Claude Code (verificato il 23/10/2026).
 # Le bozze restano libere: crearle, modificarle e cancellarle (decisione del 23/10/2026). In una sessione non interattiva (claude -p) una richiesta di conferma equivale a un blocco:
 # è il comportamento voluto per i giri automatici (verificato con Claude Code 2.1.284).
+# Eccezioni (0.7.1): METIS_GUARDIA_CONSENTITI nella configurazione, nomi di strumenti separati da spazi, valgono solo per
+# le cancellazioni e il cestino del punto 3, mai per invii, inviti e condivisioni né per i punti 1 e 2. Ogni voce nomina
+# un'azione precisa; il servizio può essere «*», per valere sia in Claude Code sia nell'app (per esempio, solo il cestino
+# della posta: mcp__*__trash_message mcp__*__trash_thread). Una voce con «*» nell'azione («*trash*», «*») non vale: il
+# doctor la segnala. Le eccezioni si scrivono lì, non in questo file: il doctor confronta l'impronta di questo file con
+# quella della versione (hooks/impronte.txt) e avvisa se è stato modificato, e ogni aggiornamento lo sostituisce.
 # Uscita: JSON hookSpecificOutput sullo stdout quando decide; niente output quando lascia passare.
 
 export LC_ALL="${LC_ALL:-en_US.UTF-8}" LANG="${LANG:-en_US.UTF-8}"
@@ -74,6 +80,18 @@ fi
 # File delle credenziali che Metis e i suoi moduli creano (rilievo della revisione del 15/11/2026).
 CFGD="$(dirname "${METIS_CONFIG:-$HOME/.config/metis/config}")"
 SEGRETI="$CFGD/telegram:$CFGD/claude-oauth-token:$CFGD/groq:$CFGD/groq-api-key:$CFGD/riunioni-segreto:$HOME/.config/metis-attesa:${XDG_CONFIG_HOME:-$HOME/.config}/google-workspace-mcp:$HOME/.config/rclone:$HOME/.claude/.credentials.json${METIS_GROQ_FILE:+:$METIS_GROQ_FILE}${METIS_CLAUDE_TOKEN_FILE:+:$METIS_CLAUDE_TOKEN_FILE}"
+
+# Eccezione dalla configurazione (METIS_GUARDIA_CONSENTITI): vero se lo strumento corrisponde a una voce valida.
+# Voce valida: mcp__<servizio o *>__<azione>, con l'azione senza caratteri jolly. read -a non espande i «*».
+consentito() {
+  local voci v; read -r -a voci <<< "${METIS_GUARDIA_CONSENTITI:-}"
+  for v in ${voci[@]+"${voci[@]}"}; do
+    [[ "$v" =~ ^mcp__[A-Za-z0-9_.*-]+__[A-Za-z0-9_-]+$ ]] || continue
+    # shellcheck disable=SC2053   # il confronto è voluto con il modello: «*» vale per il servizio
+    [[ "$1" == $v ]] && return 0
+  done
+  return 1
+}
 
 decidi() {  # decidi deny|ask "motivo"
   python3 -c 'import json,sys; print(json.dumps({"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":sys.argv[1],"permissionDecisionReason":sys.argv[2]}}, ensure_ascii=False))' "$1" "$2"
@@ -179,6 +197,7 @@ case "$TOOL" in
       # Cancellare una bozza è libero come crearla: non parte nulla verso altri (23/10/2026).
       *delete_draft*|*delete_bozza*) exit 0 ;;
       *delete*|*trash*|*remove_file*)
+        consentito "$TOOL" && exit 0   # eccezione scritta dal cliente nella configurazione (0.7.1)
         decidi ask "Cancellazione ($TOOL): toglie un elemento (mail, evento, file) in un servizio esterno. Serve il via esplicito del cliente per questo elemento." ;;
       *draft*|*bozza*) exit 0 ;;
       send*|*_send|*send_*|forward*|*forward*|reply*|*_reply*|*post_message*|*send_message*)

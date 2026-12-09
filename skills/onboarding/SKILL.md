@@ -18,7 +18,7 @@ Il cliente compra un Claude che lo conosce e che migliora con le sue correzioni.
 
 ## Dove si tiene il segno
 
-L'onboarding ha il suo stato: `stati/onboarding.md` nella cartella di Claude (la riga «memoria operativa di Claude» della tabella dei ruoli in `CLAUDE.md`; in un vault nuovo è `_Claude/`). Si crea all'inizio dell'avvio con il testo di `references/stato-onboarding.md`. Una tappa chiusa si scrive nella forma fissa `fatto · YYYY-MM-DD`. Le voci rimandate stanno nella sua sezione `## Da completare nell'uso`: non sono impegni, non hanno data né palla, e si chiudono quando l'uso le ha coperte.
+L'onboarding ha il suo stato: `stati/onboarding.md` nella cartella di Claude (la riga «memoria operativa di Claude» della tabella dei ruoli in `CLAUDE.md`; in un vault nuovo è `_Claude/`). Si crea all'inizio dell'avvio con il testo di `references/stato-onboarding.md`. Una tappa chiusa si scrive nella forma fissa `fatto · YYYY-MM-DD`. Le voci rimandate stanno nella sua sezione `## Da completare nell'uso`: non sono impegni, non hanno data né palla, e si chiudono quando l'uso le ha coperte. Si scrivono `- ☐ voce` e, fatte, `- ☑ voce · fatto YYYY-MM-DD`: la casella `- [ ]` è degli impegni (dalla 0.7.1 il doctor conta solo quelle della sezione `## Impegni`, ma la skill `impegni` cerca `- [ ]` in tutto lo stato).
 
 ## Da dove riprendere
 

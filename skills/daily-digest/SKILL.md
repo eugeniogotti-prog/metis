@@ -91,6 +91,8 @@ Formato esatto `AAAA-MM-GG|fonte|motivo`, una riga per fonte, con nomi fissi (`c
 
 ## Messaggio sul telefono (solo con il modulo Telegram)
 
+Se il modulo c'è lo decide la configurazione, non lo stato di un lavoro: nel giro automatico lo dice la riga «Telegram:» in testa al prompt; in una sessione, `python3 <cartella del plugin>/scripts/telegram/metis_telegram.py configurato` (esce con 0 se bot e chat sono pronti). Una `prossima-azione` o una nota che parla di token mancanti non conta: può essere rimasta indietro. Se l'invio poi fallisce, lo si dice nel resoconto con l'errore.
+
 Dopo aver scritto il briefing, un messaggio breve alla chat del cliente, con lo script del plugin: `python3 <cartella del plugin>/scripts/telegram/metis_telegram.py invia "testo"` (la cartella del plugin è scritta in testa al prompt del giro). Contenuto: la prima riunione, il primo impegno da fare adesso, quante mail da gestire e quante con la risposta pronta nel briefing. Se non c'è niente di rilevante, non si manda.
 
 ## Regole

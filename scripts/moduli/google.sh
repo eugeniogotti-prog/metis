@@ -131,6 +131,16 @@ case "${1:-}" in
     bash "$METIS_ROOT/scripts/configura.sh" set METIS_POSTA locale
     bash "$METIS_ROOT/scripts/configura.sh" aggiungi METIS_MODULI google
     bash "$METIS_ROOT/scripts/installa-permessi.sh"
+    # La riga del CLAUDE.md sulla posta locale (0.7.1): installa-modelli.sh la scrive solo con la posta locale già scelta;
+    # qui si aggiunge, una volta, nel file che contiene le regole di Metis, dopo quella sulle bozze.
+    RIGA=$(grep -m1 '^- \*\*Posta dal server locale\*\*' "$METIS_ROOT/templates/memoria/CLAUDE.md.txt")
+    DEST=""; for c in "$METIS_VAULT/CLAUDE.local.md" "$METIS_VAULT/CLAUDE.md"; do grep -q '^- \*\*Bozze verso l.esterno' "$c" 2>/dev/null && { DEST="$c"; break; }; done
+    [ -n "$DEST" ] || DEST="$METIS_VAULT/CLAUDE.md"
+    if [ -n "$RIGA" ] && ! grep -q '^- \*\*Posta dal server locale\*\*' "$METIS_VAULT/CLAUDE.md" "$METIS_VAULT/CLAUDE.local.md" 2>/dev/null; then
+      RIGA="$RIGA" perl -0pi -e 'unless (s/(^- \*\*Bozze verso l.esterno[^\n]*\n)/$1$ENV{RIGA}\n/m) { $_ .= "\n$ENV{RIGA}\n" }' "$DEST" 2>/dev/null \
+        || printf '\n%s\n' "$RIGA" >> "$DEST"
+      echo "google: riga sulla posta locale aggiunta a $DEST"
+    fi
     echo "google: posta dal server locale ($S, solo Gmail) dichiarata nel vault; il connettore Gmail resta attivo per Cowork e le chat, ma nel vault la guardia lo rifiuta"
     echo "google: poi google.sh credenziali-posta <file>, google.sh account-posta, google.sh controlla; sessione nuova del cliente" ;;
   etichetta)

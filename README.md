@@ -77,7 +77,7 @@ Quando esce una versione nuova:
 claude plugin marketplace update metis
 claude plugin update metis@metis
 ```
-Poi, in Claude Code nel vault: «aggiorna Metis». Le regole e i giri automatici contengono il percorso del plugin, che cambia a ogni versione: Claude fa una copia di sicurezza e li riallinea, senza toccare profilo, lavori e note. Se te ne dimentichi, l'orientamento all'avvio lo segnala.
+Poi, in Claude Code nel vault: «aggiorna Metis». Le regole e i giri automatici contengono il percorso del plugin, che cambia a ogni versione: Claude fa una copia di sicurezza e li riallinea, senza toccare profilo, lavori e note. Se te ne dimentichi, l'orientamento all'avvio lo segnala. Se avevi modificato a mano un file del plugin, per esempio la guardia, Claude te lo dice e ti propone come ottenere la stessa eccezione dalla configurazione, che gli aggiornamenti non toccano.
 
 Per usare Metis dall'app di Claude (tab Code) invece che dal Terminale: `docs/guida-app.md`.
 

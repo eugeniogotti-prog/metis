@@ -232,10 +232,38 @@ check "avvio normale: nessuna traccia" '! printf "%s" "$H" | grep -q "RIPRESA DO
 
 echo "7b. Modulo markitdown"
 echo '{"mcpServers":{"mio":{"command":"x"}}}' > "$V/.mcp.json"
-bash "$ROOT/scripts/moduli/markitdown.sh" installa >/dev/null; bash "$ROOT/scripts/moduli/markitdown.sh" installa >/dev/null
+METIS_ARCH=arm64 bash "$ROOT/scripts/moduli/markitdown.sh" installa >/dev/null; METIS_ARCH=arm64 bash "$ROOT/scripts/moduli/markitdown.sh" installa >/dev/null
 check "server dichiarato e server del cliente conservato" 'python3 -c "import json,sys;d=json.load(open(\"$V/.mcp.json\"))[\"mcpServers\"];sys.exit(0 if set(d)=={\"mio\",\"markitdown\"} else 1)"'
 check "strumento consentito una volta sola" '[ "$(grep -c convert_to_markdown "$V/.claude/settings.json")" = 1 ]'
 check "modulo registrato nella configurazione" 'bash "$ROOT/scripts/configura.sh" get METIS_MODULI | grep -qw markitdown'
+check "Mac con Apple Silicon (o Linux): nessun vincolo per uv" '! grep -q UV_CONSTRAINT "$V/.mcp.json"'
+# Mac Intel (0.7.1): uvx finto che converte solo se riceve UV_CONSTRAINT con il vincolo su cryptography, come sul Mac
+# Intel dove cryptography 46 non si compila. La compilazione vera su Intel non è riprodotta qui.
+mkdir -p "$T/uvbin"; cat > "$T/uvbin/uvx" <<'UVX'
+#!/bin/bash
+echo "UV_CONSTRAINT=${UV_CONSTRAINT:-}" >> "$(dirname "$0")/chiamate.txt"
+if [ -n "${UV_CONSTRAINT:-}" ] && grep -q 'cryptography<46' "$UV_CONSTRAINT" 2>/dev/null; then echo "Conversione con accenti: perché così."
+else echo "error: Failed to build cryptography==46.0.0" >&2; exit 1; fi
+UVX
+chmod +x "$T/uvbin/uvx"
+MK() { PATH="$T/uvbin:$PATH" METIS_ARCH="$1" METIS_SISTEMA=Darwin bash "$ROOT/scripts/moduli/markitdown.sh" "$2"; }
+echo '{"mcpServers":{"mio":{"command":"x"},"markitdown":{"command":"uvx","args":["markitdown-mcp"],"env":{"MIA_VARIABILE":"1"}}}}' > "$V/.mcp.json"
+check "Mac Intel senza vincoli: il controllo fallisce e lo dice" '! MK x86_64 controlla >"$T/mk.out" 2>&1 && grep -q "Failed to build cryptography" "$T/mk.out" && grep -q "markitdown.sh installa" "$T/mk.out"'
+MK x86_64 installa >/dev/null
+VF=$(dirname "$METIS_CONFIG")/uv-vincoli.txt
+check "Mac Intel: file dei vincoli scritto e dichiarato al server, ambiente del cliente tenuto" 'grep -q "cryptography<46" "$VF" && python3 -c "import json,sys;e=json.load(open(\"$V/.mcp.json\"))[\"mcpServers\"][\"markitdown\"][\"env\"];sys.exit(0 if e.get(\"UV_CONSTRAINT\")==\"$VF\" and e.get(\"MIA_VARIABILE\")==\"1\" else 1)"'
+: > "$T/uvbin/chiamate.txt"
+check "Mac Intel: il controllo usa il vincolo del server e riesce" 'MK x86_64 controlla >"$T/mk.out" 2>&1 && grep -q "UV_CONSTRAINT=$VF" "$T/uvbin/chiamate.txt" && grep -q "con i vincoli di" "$T/mk.out"'
+# Vincolo messo a mano nel .mcp.json in un altro file (installazione 0.7.0 aggirata): il controllo usa quello.
+printf 'cryptography<46\n' > "$T/vincoli-a-mano.txt"; rm -f "$VF"
+python3 - "$V/.mcp.json" "$T/vincoli-a-mano.txt" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1])); d["mcpServers"]["markitdown"]["env"] = {"UV_CONSTRAINT": sys.argv[2]}; json.dump(d, open(sys.argv[1], "w"))
+PY
+: > "$T/uvbin/chiamate.txt"
+check "vincolo scritto a mano nel .mcp.json: usato dal controllo" 'MK x86_64 controlla >/dev/null 2>&1 && grep -q "UV_CONSTRAINT=$T/vincoli-a-mano.txt" "$T/uvbin/chiamate.txt"'
+MK x86_64 installa >/dev/null
+check "installa rilanciato: il vincolo scritto a mano resta" 'grep -q "vincoli-a-mano.txt" "$V/.mcp.json"'
 
 echo "7b. Sessioni chiuse senza «chiudi sessione»"
 PR="$T/progetti"; export METIS_CLAUDE_PROJECTS="$PR"
@@ -257,6 +285,27 @@ TR=$(python3 "$ROOT/scripts/trascrizione.py" "$PD/aaa-ieri.jsonl" --giorno "$IER
 check "trascrizione leggibile: utente, Claude e strumenti, senza avvisi di sistema" 'printf "%s" "$TR" | grep -q "Utente: prepara la nota sul bando" && printf "%s" "$TR" | grep -q "Claude: Nota scritta" && printf "%s" "$TR" | grep -q "strumento: Write" && ! printf "%s" "$TR" | grep -q "interno"'
 check "trascrizione filtrata per giorno" '[ -z "$(python3 "$ROOT/scripts/trascrizione.py" "$PD/aaa-ieri.jsonl" --giorno "$VECCHIO")" ]'
 check "permesso per lo script di ricostruzione" 'grep -q "trascrizione.py" "$P"'
+# 0.7.1: il log che i giri automatici creano ogni giorno non copre una sessione; una sessione di più giorni conta per ognuno.
+printf '\n## 07:00 — giro automatico daily-digest (40 s)\n\nBriefing scritto.\n' > "$V/_Claude/sessioni/$IERI.md"
+H=$(printf '{"cwd":"%s","source":"startup","session_id":"ccc-corrente"}' "$V" | bash "$ROOT/hooks/session-orient.sh")
+check "log di ieri con i soli giri automatici: la sessione resta segnalata" 'printf "%s" "$H" | grep -q "Sessione del $IERI chiusa senza «chiudi sessione»"'
+printf '\n## Sessione\n\nNota sul bando scritta.\n' >> "$V/_Claude/sessioni/$IERI.md"
+H=$(printf '{"cwd":"%s","source":"startup","session_id":"ccc-corrente"}' "$V" | bash "$ROOT/hooks/session-orient.sh")
+check "log di ieri con una sessione oltre ai giri: niente segnalazione" '! printf "%s" "$H" | grep -q "Sessione del $IERI"'
+rm "$V/_Claude/sessioni/$IERI.md"
+G3=$(fa 3 %F); G2=$(fa 2 %F)
+printf '%s\n' '{"type":"user","timestamp":"'"$G3"'T10:00:00Z","message":{"content":"riprendiamo il ricorso"}}' '{"type":"assistant","timestamp":"'"$G2"'T10:00:00Z","message":{"content":[{"type":"text","text":"Ripreso il giorno dopo."}]}}' > "$PD/ddd-lunga.jsonl"
+touch -t "$(fa 2 %Y%m%d)1200" "$PD/ddd-lunga.jsonl"
+printf '\n## Sessione\n\nRicorso, seconda parte.\n' > "$V/_Claude/sessioni/$G2.md"
+H=$(printf '{"cwd":"%s","source":"startup","session_id":"ccc-corrente"}' "$V" | bash "$ROOT/hooks/session-orient.sh")
+check "sessione lunga due giorni, log solo dell'ultimo: segnalato il primo giorno" 'printf "%s" "$H" | grep -q "Sessione del $G3 chiusa senza.*--giorno $G3" && ! printf "%s" "$H" | grep -q "Sessione del $G2"'
+rm "$V/_Claude/sessioni/$G2.md"
+printf '%s\n' '{"type":"user","timestamp":"'"$G2"'T07:00:00Z","message":{"content":"[Giro automatico di Metis, senza nessuno davanti allo schermo. Scrivi in italiano."}}' > "$PD/eee-giro.jsonl"
+printf '%s\n' '{"type":"user","timestamp":"'"$G2"'T08:00:00Z","message":{"content":"[Messaggio del cliente dal bot Telegram. Scrivi in italiano."}}' > "$PD/fff-bot.jsonl"
+touch -t "$(fa 2 %Y%m%d)1200" "$PD/eee-giro.jsonl" "$PD/fff-bot.jsonl"
+H=$(printf '{"cwd":"%s","source":"startup","session_id":"ccc-corrente"}' "$V" | bash "$ROOT/hooks/session-orient.sh")
+check "trascrizioni dei giri e del bot: non segnalate come sessioni senza log" '! printf "%s" "$H" | grep -q "eee-giro\|fff-bot"'
+rm -f "$V/_Claude/sessioni/$G3.md" "$V/_Claude/sessioni/$G2.md" "$PD/ddd-lunga.jsonl" "$PD/eee-giro.jsonl" "$PD/fff-bot.jsonl"
 unset METIS_CLAUDE_PROJECTS
 
 echo "8. Dotazione"
@@ -283,6 +332,11 @@ check "inbox-processor: un file ricevuto va nella _IN del lavoro, mai nella radi
 check "installa: le cartelle dei lavori nascono al primo lavoro" 'grep -q "nascono al primo lavoro" "$ROOT/skills/installa/references/blocco-0-dotazione.md"'
 check "archiviazione: la cartella su disco resta intera dov'è" 'grep -q "la cartella su disco resta dov.è" "$ROOT/skills/archiviazione/SKILL.md"'
 check "Word da consegnare: nella _OUT del lavoro" 'grep -q "_OUT/YYYY-MM-DD" "$ROOT/skills/installa/references/moduli.md"'
+
+echo "11. Istruzioni delle skill corrette nella 0.7.1"
+check "installa: l'avvio non si scrive come impegno datato" 'grep -q "Il blocco 5, l.avvio, non è un impegno" "$ROOT/skills/installa/SKILL.md" && ! grep -qi "avvio.*palla:me" "$ROOT/skills/installa/SKILL.md"'
+check "daily-digest: Telegram dalla configurazione, non dallo stato" 'grep -q "lo decide la configurazione, non lo stato di un lavoro" "$ROOT/skills/daily-digest/SKILL.md" && grep -q "metis_telegram.py configurato" "$ROOT/skills/daily-digest/SKILL.md"'
+check "onboarding: voci rimandate senza caselle d'impegno" '! awk "/^## Da completare/{p=1;next} /^## /{p=0} p" "$ROOT/skills/onboarding/references/stato-onboarding.md" | grep -q "^- \[ \]"'
 
 echo ""
 echo "Esito: $PASS passati, $FAIL falliti"
