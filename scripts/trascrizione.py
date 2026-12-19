@@ -6,6 +6,9 @@ in ~/.claude/projects/, fuori dal vault.
 Uso: trascrizione.py <file .jsonl> [--giorno YYYY-MM-DD]
 Stampa i messaggi dell'utente, i testi di Claude e i nomi degli strumenti usati, in ordine; con --giorno solo quelli
 di quel giorno (ora locale). Gli avvisi di sistema si saltano. Token e chiavi escono oscurati (scripts/segreti.py).
+Si leggono solo le righe dei messaggi (tipo «user» e «assistant»): le altre righe della trascrizione sono di servizio
+(nome dell'agente, titolo, richieste all'API…) e prima di 0.7.2 alcune uscivano come testi di Claude. Con --giorno, una
+riga senza data o con una data illeggibile si salta: non si sa di che giorno sia.
 """
 import json, os, sys
 
@@ -23,14 +26,17 @@ def main(a):
             o = json.loads(riga)
         except ValueError:
             continue
-        ts = o.get("timestamp", "")
-        if giorno and ts:
+        if not isinstance(o, dict):
+            continue
+        tipo = o.get("type")
+        if tipo not in ("user", "assistant"):
+            continue
+        if giorno:
             try:
-                if datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone().strftime("%Y-%m-%d") != giorno:
+                if datetime.fromisoformat(str(o.get("timestamp") or "").replace("Z", "+00:00")).astimezone().strftime("%Y-%m-%d") != giorno:
                     continue
             except ValueError:
-                pass
-        tipo = o.get("type")
+                continue
         contenuto = (o.get("message") or {}).get("content", "")
         blocchi = contenuto if isinstance(contenuto, list) else [{"type": "text", "text": contenuto}]
         for b in blocchi:

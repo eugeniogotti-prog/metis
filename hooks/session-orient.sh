@@ -111,41 +111,49 @@ if ls "$CL/sessioni/$MESEPREC"-*.md >/dev/null 2>&1; then
 fi
 
 # 5b. Sessioni chiuse senza «chiudi sessione»: trascrizioni di Claude Code degli ultimi 7 giorni (fuori dal vault,
-# in ~/.claude/projects/), giorno per giorno: una sessione lunga più giorni conta per ciascuno dei suoi giorni (dalle
-# date dei messaggi). Un giorno è coperto se il suo log racconta una sessione, non solo i giri automatici, che lo
-# creano ogni giorno (metis_log_coperto, 0.7.1). Le trascrizioni dei giri e delle conversazioni dal bot non si contano:
-# riconoscibili dal primo messaggio, non hanno un «chiudi sessione». La trascrizione non si copia: la si legge a richiesta.
+# in ~/.claude/projects/), giorno per giorno: una sessione lunga più giorni conta per ciascuno dei giorni in cui il cliente
+# ha scritto (0.7.2: non quelli in cui ha solo risposto Claude o è arrivato il risultato di uno strumento). Un giorno è
+# coperto se il suo log racconta una sessione, non solo i giri automatici, che lo creano ogni giorno, anche dopo che il
+# mese è stato compattato in sessioni/archivio/ (metis_log_coperto). Le trascrizioni dei giri, delle conversazioni dal bot
+# e delle prove dei moduli («Rispondi solo: ok», 0.7.2) non si contano: riconoscibili dal primo messaggio, non hanno un
+# «chiudi sessione». La trascrizione non si copia: la si legge a richiesta.
 SESSIONE=$(printf '%s' "$INPUT" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
 BASE="${METIS_CLAUDE_PROJECTS:-$HOME/.claude/projects}"
 GIORNI_PY='
-import datetime, json, os, re, sys
-DATA = re.compile(r"\"timestamp\"\s*:\s*\"([0-9T:.+-]{16,}Z?)\"")
+import datetime, json, os, sys
 sessione, oggi = sys.argv[1], sys.argv[2]
 limite = (datetime.date.fromisoformat(oggi) - datetime.timedelta(days=7)).isoformat()
-AUTOMATICI = ("[Giro automatico", "[Messaggio del cliente dal bot Telegram")
+AUTOMATICI = ("[Giro automatico", "[Messaggio del cliente dal bot Telegram", "Rispondi solo: ok")
+def del_cliente(o):   # testo di un messaggio scritto dal cliente, o "" (risultati degli strumenti, avvisi di sistema)
+    if not isinstance(o, dict) or o.get("type") != "user" or o.get("isMeta"):
+        return ""
+    c = (o.get("message") or {}).get("content", "")
+    if isinstance(c, list):
+        c = " ".join(b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text")
+    c = str(c).strip()
+    return "" if c.startswith("<system-reminder>") else c
 for p in sys.stdin.read().splitlines():
     if not p or (sessione and os.path.basename(p) == sessione + ".jsonl"):
         continue
-    giorni, primo, visti = set(), None, set()
+    giorni, primo = set(), None
     try:
         for riga in open(p, encoding="utf-8", errors="ignore"):
-            if primo is None and "\"user\"" in riga:   # il primo messaggio si decodifica; per il resto basta la data
-                try: o = json.loads(riga)
-                except ValueError: o = None
-                if isinstance(o, dict) and o.get("type") == "user":
-                    c = (o.get("message") or {}).get("content", "")
-                    if isinstance(c, list):
-                        c = next((b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text"), "")
-                    primo = str(c).lstrip()
-                    if primo.startswith(AUTOMATICI): break
-            m = DATA.search(riga)
-            if m and m.group(1) not in visti:
-                visti.add(m.group(1))
-                try: giorni.add(datetime.datetime.fromisoformat(m.group(1).replace("Z", "+00:00")).astimezone().strftime("%Y-%m-%d"))
-                except ValueError: pass
+            # si decodificano solo le righe del cliente: i risultati degli strumenti, lunghi, si saltano senza leggerli
+            if "\"user\"" not in riga or "\"tool_result\"" in riga:
+                continue
+            try: o = json.loads(riga)
+            except ValueError: continue
+            t = del_cliente(o)
+            if not t:
+                continue
+            if primo is None:
+                primo = t
+                if primo.startswith(AUTOMATICI): break
+            try: giorni.add(datetime.datetime.fromisoformat(str(o.get("timestamp", "")).replace("Z", "+00:00")).astimezone().strftime("%Y-%m-%d"))
+            except ValueError: pass
     except OSError:
         continue
-    if primo and primo.startswith(AUTOMATICI):
+    if primo is None or primo.startswith(AUTOMATICI):
         continue
     if not giorni:
         giorni = {datetime.date.fromtimestamp(os.path.getmtime(p)).isoformat()}
@@ -186,6 +194,9 @@ while IFS= read -r f; do
   for e in "${ESCLUSI[@]}"; do [ -n "$e" ] && case "$f" in "$e"/*) salta=1 ;; esac; done
   [ "$salta" -eq 1 ] && continue
   case "$f" in */.obsidian/*|*/.trash/*|*/.claude/*) continue ;; esac   # .claude: skill e comandi del progetto, non note
+  # File di lavoro delle cartelle dei lavori (ricevuti, fonti, consegnati): per il CLAUDE.md non sono note e non hanno
+  # frontmatter (0.7.2; il doctor li escludeva già).
+  case "$f" in */_IN/*|*/_fonti/*|*/_OUT/*) continue ;; esac
   # File di istruzioni alla radice del vault: non sono note e non hanno frontmatter.
   case "$f" in "$METIS_VAULT"/CLAUDE.md|"$METIS_VAULT"/CLAUDE.local.md) continue ;; esac
   if [ "$(head -1 "$f" 2>/dev/null)" != "---" ]; then INCOMPLETE="$INCOMPLETE; $(basename "$f" .md) (senza frontmatter)"; continue; fi

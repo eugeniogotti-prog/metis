@@ -76,6 +76,14 @@ echo "3. Ripresa dopo il riavvio"
 N1=$(wc -l < "$T/claude-chiamate.txt")
 $TG ascolta --una-volta >/dev/null
 check "gli stessi messaggi non vengono rielaborati" '[ "$(wc -l < "$T/claude-chiamate.txt")" = "$N1" ]'
+ST="$T/cfg/telegram-stato.json"
+campo() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("sì" if sys.argv[2] in d else "no")' "$ST" "$1"; }
+if [ "$(uname -s)" = Darwin ]; then
+  check "battito con il tempo da Mac acceso e l'avvio del Mac (0.7.2)" '[ "$(campo sveglio)" = sì ] && [ "$(campo avvio)" = sì ]'
+else
+  check "battito senza tempo da Mac acceso fuori dal Mac (0.7.2)" '[ "$(campo sveglio)" = no ]'
+fi
+check "getUpdates riuscito: nessun errore nel battito" '[ "$(campo errore_da)" = no ]'
 
 echo "4. Sicurezza dei segreti"
 chmod 644 "$T/cfg/telegram"
@@ -163,6 +171,8 @@ echo "9. Configurato senza rete, e prompt della conversazione (0.7.1)"
 check "configurato: token e chat dai file, codice 0, senza mostrarli" '$TG configurato | grep -q "configurato: token e chat salvati" && ! $TG configurato | grep -q "123:finto"'
 kill $SRV 2>/dev/null; wait $SRV 2>/dev/null
 check "configurato: nessuna chiamata a Telegram (servizio finto spento)" '$TG configurato >/dev/null'
+touch -t 202601010000 "$ST"
+check "Telegram che non risponde: il ciclo fallisce ma scrive il battito e l'errore (0.7.2)" '! $TG ascolta --una-volta >/dev/null 2>&1 && [ "$(campo errore_da)" = sì ] && [ "$(find "$ST" -mmin -5)" = "$ST" ]'
 mv "$T/esterni/chat" "$T/esterni/chat.via"
 check "configurato: senza la chat, codice 1 e il motivo" '! $TG configurato >"$T/cf.out" && grep -q "manca la chat" "$T/cf.out"'
 mv "$T/esterni/chat.via" "$T/esterni/chat"

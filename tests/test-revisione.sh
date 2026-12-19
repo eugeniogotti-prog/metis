@@ -140,6 +140,21 @@ METIS_TELEGRAM_STATO="$ST" METIS_ASCOLTO_PROCESSO=1 METIS_WAKETIME=$(( $(date +%
 check "battito vecchio ma Mac appena svegliato: solo informazione" 'sezione_ascolto | grep -q "ℹ️ Ascoltatore del bot: Mac svegliato" && ! sezione_ascolto | grep -q "❌"'
 METIS_TELEGRAM_STATO="$ST" METIS_ASCOLTO_PROCESSO=0 doctor
 check "processo assente: critico" 'sezione_ascolto | grep -q "❌ L.ascoltatore del bot non gira"'
+# 0.7.2: minuti di Mac acceso (orologi finti: METIS_UPTIME, METIS_AVVIO). Il file di stato resta vecchio di 3 ore.
+echo '{"sveglio": 100000, "avvio": 1790000000}' > "$ST"; touch -t "$(date -v-3H +%Y%m%d%H%M)" "$ST"
+asc() { METIS_TELEGRAM_STATO="$ST" METIS_ASCOLTO_PROCESSO=1 METIS_WAKETIME=$(( $(date +%s) - 86400 )) METIS_UPTIME="$1" METIS_AVVIO="$2" doctor; }
+asc 100120 1790000030
+check "battito di 3 ore fa ma 2 minuti di Mac acceso (Mac chiuso la notte): ok" 'sezione_ascolto | grep -q "✅ Ascoltatore del bot attivo (battito 2 min di Mac acceso fa)" && ! sezione_ascolto | grep -q "❌\|⚠️"'
+asc $(( 100000 + 3 * 3600 )) 1790000030
+check "3 ore di Mac acceso senza battito: critico" 'sezione_ascolto | grep -q "❌ Ascoltatore del bot fermo: ultimo battito 180 min di Mac acceso fa"'
+asc 100120 1790086400
+check "Mac riavviato dopo il battito: vale la data del file" 'sezione_ascolto | grep -q "❌ Ascoltatore del bot fermo: ultimo battito 1[78][0-9] min fa"'
+echo '{"sveglio": 100000, "avvio": 1790000000, "errore_da": 98800}' > "$ST"
+asc 100060 1790000000
+check "battito fresco, Telegram muto da 21 minuti di Mac acceso: avviso" 'sezione_ascolto | grep -q "✅ Ascoltatore del bot attivo" && sezione_ascolto | grep -q "⚠️ Ascoltatore del bot: gira, ma Telegram non risponde da 21 min"'
+echo '{"sveglio": 100000, "avvio": 1790000000, "errore_da": 99700}' > "$ST"
+asc 100060 1790000000
+check "Telegram muto da 6 minuti: ancora niente avviso" '! sezione_ascolto | grep -q "non risponde"'
 rm -f "$PL"
 
 echo "8. Copertura del digest"

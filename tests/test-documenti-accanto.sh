@@ -37,6 +37,14 @@ printf -- '---\ncreated_at: 2026-10-23\ntags:\n- tipo/appunti\nup:\n- x\n---\nno
 printf '# Fonti\n' > "$L/_fonti/README.md"; printf 'testo\n' > "$L/_IN/convertito.md"; printf 'pdf' > "$L/_IN/atto.pdf"
 bash "$SRC/scripts/doctor.sh" >/dev/null 2>&1
 check "doctor: nessun avviso di frontmatter per _IN/_fonti" '! grep -q "Frontmatter incompleto" "$V/_Claude/doctor.md"'
+# 0.7.2 (segnalazione di un utente): anche l'orientamento all'avvio non chiede il frontmatter ai file di lavoro.
+printf 'consegnato\n' > "$L/_OUT/2026-10-23 consegna.md"
+H=$(printf '{"cwd":"%s","source":"startup"}' "$V" | bash "$SRC/hooks/session-orient.sh")
+check "orientamento: nessun frontmatter chiesto ai file di _IN, _fonti e _OUT" '! printf "%s" "$H" | grep -q "Frontmatter incompleto"'
+printf 'appunto\n' > "$L/appunto sciolto.md"
+H=$(printf '{"cwd":"%s","source":"startup"}' "$V" | bash "$SRC/hooks/session-orient.sh")
+check "orientamento: una nota del lavoro senza frontmatter resta segnalata" 'printf "%s" "$H" | grep -q "appunto sciolto (senza frontmatter)"'
+rm -f "$L/appunto sciolto.md" "$L/_OUT/2026-10-23 consegna.md"
 E=$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s","content":"testo"},"cwd":"%s"}' "$L/_fonti/README.md" "$V" | bash "$SRC/hooks/valida-scrittura.sh" 2>&1 >/dev/null; echo "c=$?")
 check "valida-scrittura: silenzio sui file in _fonti" '[ "$E" = "c=0" ]'
 

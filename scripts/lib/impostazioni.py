@@ -2,7 +2,8 @@
 """impostazioni.py — aggiunge voci ai file JSON di Claude Code senza togliere quelle del cliente.
 
 Uso:
-  impostazioni.py mcp <file .mcp.json> <nome> '<json del server>'     aggiunge o sostituisce il server <nome>
+  impostazioni.py mcp <file .mcp.json> <nome> '<json del server>'     aggiunge o sostituisce il server <nome>; le variabili
+                                                                        «env» già dichiarate per <nome> restano (0.7.2)
   impostazioni.py lista <file settings.json> <chiave.puntata> <valore>  aggiunge <valore> alla lista, se manca
                                                                         (es. permissions.allow, enabledMcpjsonServers)
   impostazioni.py leggi <file> <chiave.puntata>                          stampa il valore in JSON
@@ -46,7 +47,13 @@ def main(a):
     azione, f = a[0], a[1]
     d = carica(f)
     if azione == "mcp" and len(a) == 4:
-        d.setdefault("mcpServers", {})[a[2]] = json.loads(a[3])
+        nuovo, vecchio = json.loads(a[3]), d.setdefault("mcpServers", {}).get(a[2])
+        # Le variabili d'ambiente già dichiarate per il server restano, quelle nuove le completano o le aggiornano: un
+        # modulo rilanciato non cancella un'aggiunta del cliente (per esempio UV_CONSTRAINT su un Mac Intel). Segnalato
+        # da un utente (0.7.2); prima lo faceva solo markitdown.sh.
+        if isinstance(vecchio, dict) and isinstance(vecchio.get("env"), dict) and vecchio["env"]:
+            nuovo["env"] = {**vecchio["env"], **(nuovo.get("env") or {})}
+        d["mcpServers"][a[2]] = nuovo
         salva(f, d); print(f"server {a[2]} in {f}"); return 0
     if azione == "lista" and len(a) == 4:
         padre, k = nodo(d, a[2])

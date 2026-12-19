@@ -264,6 +264,10 @@ PY
 check "vincolo scritto a mano nel .mcp.json: usato dal controllo" 'MK x86_64 controlla >/dev/null 2>&1 && grep -q "UV_CONSTRAINT=$T/vincoli-a-mano.txt" "$T/uvbin/chiamate.txt"'
 MK x86_64 installa >/dev/null
 check "installa rilanciato: il vincolo scritto a mano resta" 'grep -q "vincoli-a-mano.txt" "$V/.mcp.json"'
+# 0.7.2: ogni server, non solo markitdown, tiene le variabili d'ambiente già dichiarate quando un modulo lo riscrive.
+echo '{"mcpServers":{"gmail-locale":{"command":"x","env":{"UV_CONSTRAINT":"/a/mano.txt"}}}}' > "$T/mcp-env.json"
+python3 "$ROOT/scripts/lib/impostazioni.py" mcp "$T/mcp-env.json" gmail-locale '{"command":"y","env":{"GOOGLE_WORKSPACE_SERVICES":"gmail"}}' >/dev/null
+check "server riscritto da un modulo: variabili del cliente tenute, nuove aggiunte" 'python3 -c "import json,sys;s=json.load(open(\"$T/mcp-env.json\"))[\"mcpServers\"][\"gmail-locale\"];sys.exit(0 if s[\"command\"]==\"y\" and s[\"env\"]=={\"UV_CONSTRAINT\":\"/a/mano.txt\",\"GOOGLE_WORKSPACE_SERVICES\":\"gmail\"} else 1)"'
 
 echo "7b. Sessioni chiuse senza «chiudi sessione»"
 PR="$T/progetti"; export METIS_CLAUDE_PROJECTS="$PR"
@@ -305,7 +309,32 @@ printf '%s\n' '{"type":"user","timestamp":"'"$G2"'T08:00:00Z","message":{"conten
 touch -t "$(fa 2 %Y%m%d)1200" "$PD/eee-giro.jsonl" "$PD/fff-bot.jsonl"
 H=$(printf '{"cwd":"%s","source":"startup","session_id":"ccc-corrente"}' "$V" | bash "$ROOT/hooks/session-orient.sh")
 check "trascrizioni dei giri e del bot: non segnalate come sessioni senza log" '! printf "%s" "$H" | grep -q "eee-giro\|fff-bot"'
+# 0.7.2 (segnalazioni di un utente): prove dei moduli, mese compattato, giorni con le sole risposte di Claude.
+printf '%s\n' '{"type":"user","timestamp":"'"$G2"'T09:00:00Z","message":{"role":"user","content":"Rispondi solo: ok"}}' > "$PD/ggg-prova-modulo.jsonl"
+touch -t "$(fa 2 %Y%m%d)1200" "$PD/ggg-prova-modulo.jsonl"
+H=$(printf '{"cwd":"%s","source":"startup","session_id":"ccc-corrente"}' "$V" | bash "$ROOT/hooks/session-orient.sh")
+check "trascrizione della prova di un modulo («Rispondi solo: ok»): non segnalata" '! printf "%s" "$H" | grep -q "ggg-prova-modulo"'
+printf '%s\n' '{"type":"user","timestamp":"'"$G3"'T21:00:00Z","message":{"content":"rivedi il ricorso"}}' '{"type":"user","timestamp":"'"$G2"'T09:00:00Z","message":{"content":[{"type":"tool_result","content":"esito"}]}}' '{"type":"assistant","timestamp":"'"$G2"'T09:00:05Z","message":{"content":[{"type":"text","text":"Finito."}]}}' > "$PD/hhh-notte.jsonl"
+touch -t "$(fa 2 %Y%m%d)1200" "$PD/hhh-notte.jsonl"
+printf '\n## Sessione\n\nRicorso rivisto.\n' > "$V/_Claude/sessioni/$G3.md"
+H=$(printf '{"cwd":"%s","source":"startup","session_id":"ccc-corrente"}' "$V" | bash "$ROOT/hooks/session-orient.sh")
+check "giorno con le sole risposte di Claude e i risultati degli strumenti: non segnalato" '! printf "%s" "$H" | grep -q "hhh-notte"'
+rm -f "$V/_Claude/sessioni/$G3.md" "$PD/hhh-notte.jsonl"
+mkdir -p "$V/_Claude/sessioni/archivio"; A="$V/_Claude/sessioni/archivio/${G3:0:7}.md"
+printf '# Sessioni\n\n## %s\n\n### 07:00 — giro automatico daily-digest\n\nBriefing.\n\n### Sessione\n\nRicorso, prima parte.\n' "$G3" > "$A"
+H=$(printf '{"cwd":"%s","source":"startup","session_id":"ccc-corrente"}' "$V" | bash "$ROOT/hooks/session-orient.sh")
+check "mese compattato: il giorno raccontato nell'archivio non è segnalato" '! printf "%s" "$H" | grep -q "Sessione del $G3"'
+printf '# Sessioni\n\n## %s\n\n### 07:00 — giro automatico daily-digest\n\nBriefing.\n\n## altro giorno\n\nAltro.\n' "$G3" > "$A"
+H=$(printf '{"cwd":"%s","source":"startup","session_id":"ccc-corrente"}' "$V" | bash "$ROOT/hooks/session-orient.sh")
+check "mese compattato con i soli giri per quel giorno: segnalato" 'printf "%s" "$H" | grep -q "Sessione del $G3"'
+rm -f "$A" "$PD/ggg-prova-modulo.jsonl"
 rm -f "$V/_Claude/sessioni/$G3.md" "$V/_Claude/sessioni/$G2.md" "$PD/ddd-lunga.jsonl" "$PD/eee-giro.jsonl" "$PD/fff-bot.jsonl"
+# 0.7.2: trascrizione.py --giorno non stampa le righe di servizio (senza data) né le righe che non sono messaggi.
+printf '%s\n' '{"type":"ai-title","message":{"content":[{"type":"text","text":"RIGA DI SERVIZIO"}]}}' '{"type":"api-request-blob","timestamp":"'"$IERI"'T09:00:01Z","message":{"content":"ALTRA RIGA DI SERVIZIO"}}' '{"type":"user","message":{"content":"MESSAGGIO SENZA DATA"}}' >> "$PD/aaa-ieri.jsonl"
+TR=$(python3 "$ROOT/scripts/trascrizione.py" "$PD/aaa-ieri.jsonl" --giorno "$IERI")
+check "trascrizione --giorno: niente righe di servizio né righe senza data" '! printf "%s" "$TR" | grep -q "SERVIZIO\|SENZA DATA" && printf "%s" "$TR" | grep -q "Utente: prepara la nota sul bando"'
+TR=$(python3 "$ROOT/scripts/trascrizione.py" "$PD/aaa-ieri.jsonl")
+check "trascrizione intera: le righe di servizio non escono come testi di Claude" '! printf "%s" "$TR" | grep -q "SERVIZIO"'
 unset METIS_CLAUDE_PROJECTS
 
 echo "8. Dotazione"

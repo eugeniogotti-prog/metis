@@ -192,12 +192,25 @@ metis_impegni_aperti() {
 # Vero se il log di sessione del giorno racconta almeno una sessione: qualcosa di scritto fuori dai resoconti dei giri
 # automatici («## HH:MM — giro automatico …», che metis-agent.sh aggiunge ogni giorno). Prima di 0.7.1 bastava che il
 # file esistesse, e i giri lo creavano tutti i giorni: una sessione chiusa senza «chiudi sessione» non si vedeva più.
+# Mese già compattato (0.7.2): il log del giorno non c'è più, ma c'è sessioni/archivio/YYYY-MM.md. Lì il giorno è coperto
+# se un titolo che porta la data ha sotto qualcosa che non è un giro automatico; il formato dell'archivio non è fisso,
+# quindi vale un titolo di qualunque livello, fino al titolo successivo dello stesso livello o di uno più alto.
 metis_log_coperto() {  # metis_log_coperto YYYY-MM-DD
-  local f="$METIS_CL/sessioni/$1.md"
-  [ -f "$f" ] || return 1
-  awk 'NR == 1 && $0 == "---" { fm = 1; next }
-       fm { if ($0 == "---") fm = 0; next }
-       /^#/ { giro = ($0 ~ /^## .*giro automatico/); next }
-       !giro && $0 ~ /[^[:space:]]/ && $0 !~ /^<!--.*-->$/ { n++ }
-       END { exit (n > 0 ? 0 : 1) }' "$f"
+  local f="$METIS_CL/sessioni/$1.md" a="$METIS_CL/sessioni/archivio/${1:0:7}.md"
+  if [ -f "$f" ]; then
+    awk 'NR == 1 && $0 == "---" { fm = 1; next }
+         fm { if ($0 == "---") fm = 0; next }
+         /^#/ { giro = ($0 ~ /^## .*giro automatico/); next }
+         !giro && $0 ~ /[^[:space:]]/ && $0 !~ /^<!--.*-->$/ { n++ }
+         END { exit (n > 0 ? 0 : 1) }' "$f"
+    return
+  fi
+  [ -f "$a" ] || return 1
+  awk -v g="$1" '/^#+ / { l = length($1)
+                          if (dentro && l <= liv) dentro = 0
+                          if (!dentro && index($0, g)) { dentro = 1; liv = l; giro = ($0 ~ /giro automatico/); next }
+                          if (dentro) giro = ($0 ~ /giro automatico/)
+                          next }
+                 dentro && !giro && $0 ~ /[^[:space:]]/ && $0 !~ /^<!--.*-->$/ { n++ }
+                 END { exit (n > 0 ? 0 : 1) }' "$a"
 }

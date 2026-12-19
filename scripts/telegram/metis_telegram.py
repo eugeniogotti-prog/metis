@@ -310,6 +310,36 @@ def smista(cfg, token, chat, stato, msg):
     return conversa(cfg, stato, testo)
 
 
+def orologi():
+    """(tempo da Mac acceso, avvio del Mac): il primo è CLOCK_UPTIME_RAW, che si ferma mentre il Mac dorme; il secondo,
+    l'ora in cui il Mac si è acceso (orologio vero meno CLOCK_MONOTONIC, che sul Mac conta anche il sonno), dice se c'è
+    stato un riavvio. (None, None) dove questi orologi non ci sono (Linux): lì vale la data del file di stato."""
+    try:
+        return time.clock_gettime(time.CLOCK_UPTIME_RAW), round(time.time() - time.clock_gettime(time.CLOCK_MONOTONIC))
+    except (AttributeError, OSError):
+        return None, None
+
+
+def battito(cfg, stato, errore=False):
+    """Scrive lo stato a ogni ciclo dell'ascoltatore, anche quando Telegram non risponde: la data del file è il battito
+    che il doctor controlla. Accanto, il tempo da Mac acceso e l'avvio: il doctor conta i minuti di Mac acceso dall'ultimo
+    battito, così un Mac rimasto chiuso tutta la notte non sembra un ascoltatore fermo. «errore_da» (orologio da Mac acceso,
+    o vero su Linux) segna il primo di una serie di getUpdates falliti: il ciclo gira ma non riceve (rete assente, token
+    revocato). Proposta di un utente sul Mac Intel (0.7.2), con l'avvio e l'errore aggiunti qui."""
+    sveglio, avvio = orologi()
+    if sveglio is None:
+        stato.pop("sveglio", None); stato.pop("avvio", None)
+    else:
+        stato["sveglio"], stato["avvio"] = sveglio, avvio
+    if errore:
+        stato.setdefault("errore_da", sveglio if sveglio is not None else time.time())
+    else:
+        stato.pop("errore_da", None)
+    with open(cfg["stato"] + ".tmp", "w") as f:
+        json.dump(stato, f)
+    os.replace(cfg["stato"] + ".tmp", cfg["stato"])
+
+
 def ascolta(una_volta=False):
     cfg = config()
     s = segreti("telegram")
@@ -317,12 +347,14 @@ def ascolta(una_volta=False):
     if not token or not chat:
         raise SystemExit("token o chat mancanti in ~/.config/metis/telegram")
     stato = json.load(open(cfg["stato"])) if os.path.exists(cfg["stato"]) else {}
+    stato.pop("errore_da", None)   # misurato con gli orologi dell'avvio precedente: si ricomincia
     log(cfg, "ascoltatore avviato")
     while True:
         try:
             aggiornamenti = tg(token, "getUpdates", {"offset": stato.get("offset", 0), "timeout": 0 if una_volta else 50}, timeout=65)
         except Exception as e:  # rete assente o Mac appena sveglio: si riprova
             log(cfg, f"getUpdates non riuscito: {e}")
+            battito(cfg, stato, errore=True)   # il ciclo gira: il doctor distingue «fermo» da «senza risposta» (0.7.2)
             if una_volta: return 1
             time.sleep(15); continue
         for u in aggiornamenti:
@@ -342,9 +374,7 @@ def ascolta(una_volta=False):
             if risposta:
                 invia(token, chat, risposta)
             log(cfg, f"update {u['update_id']} gestito")
-        with open(cfg["stato"] + ".tmp", "w") as f:
-            json.dump(stato, f)
-        os.replace(cfg["stato"] + ".tmp", cfg["stato"])
+        battito(cfg, stato)
         if una_volta:
             return 0
 

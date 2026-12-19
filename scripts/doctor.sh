@@ -184,7 +184,12 @@ esac
 # --- Ascolto del telefono (6/10/2026): solo se è installato l'ascoltatore Telegram ---
 # L'ascoltatore riscrive il suo file di stato a ogni ciclo (circa un minuto): la data del file è il battito. Se il Mac si
 # è svegliato da poco, un battito vecchio è normale (durante il sonno launchd sospende tutto) e non è un allarme.
-# Variabili per le prove: METIS_TELEGRAM_STATO, METIS_ASCOLTO_PROCESSO (1/0), METIS_WAKETIME (epoch).
+# Dalla 0.7.2 (proposta di un utente sul Mac Intel) il battito porta anche il tempo da Mac acceso (CLOCK_UPTIME_RAW, fermo
+# durante il sonno) e l'ora d'avvio del Mac: se l'avvio è lo stesso, l'età del battito si conta in minuti di Mac acceso, e
+# un Mac chiuso tutta la notte non sembra un ascoltatore fermo; il battito si scrive anche quando Telegram non risponde,
+# e «errore_da» dice da quanto. Senza quei campi (ascoltatore di prima, Linux, Mac riavviato) vale la data del file.
+# Variabili per le prove: METIS_TELEGRAM_STATO, METIS_ASCOLTO_PROCESSO (1/0), METIS_WAKETIME (epoch), METIS_UPTIME
+# (secondi da Mac acceso), METIS_AVVIO (epoch dell'avvio).
 SRV="$METIS_ROOT/scripts/lib/servizi.sh"
 if bash "$SRV" esiste telegram 2>/dev/null; then
   sec "Ascolto del telefono"
@@ -195,10 +200,39 @@ if bash "$SRV" esiste telegram 2>/dev/null; then
   elif [ ! -f "$ST" ]; then add warn "L'ascoltatore gira ma non ha ancora scritto il suo stato ($ST)"
   else
     BATT=$(metis_mtime "$ST"); BATT=${BATT:-0}; ETA=$(( (NOW - BATT) / 60 ))
-    if [ "$ETA" -le 15 ]; then add ok "Ascoltatore del bot attivo (battito $ETA min fa)"
+    # Minuti di Mac acceso dall'ultimo battito e da quanti minuti Telegram non risponde; «-» se non si possono contare.
+    read -r ACCESO ERRORE < <(python3 - "$ST" <<'PYB' 2>/dev/null || echo "- -"
+import json, os, sys, time
+try: s = json.load(open(sys.argv[1]))
+except Exception: s = {}
+try:
+    u = float(os.environ.get("METIS_UPTIME") or time.clock_gettime(time.CLOCK_UPTIME_RAW))
+    a = float(os.environ.get("METIS_AVVIO") or round(time.time() - time.clock_gettime(time.CLOCK_MONOTONIC)))
+except (AttributeError, OSError, ValueError):
+    u = a = None
+num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
+sv, av, ed = s.get("sveglio"), s.get("avvio"), s.get("errore_da")
+stesso = u is not None and num(sv) and num(av) and abs(a - av) <= 300 and u >= sv
+acceso = str(int((u - sv) // 60)) if stesso else "-"
+if not num(ed): errore = "-"
+elif stesso: errore = str(int(max(0, u - ed) // 60))
+elif not num(sv): errore = str(int(max(0, time.time() - ed) // 60))   # ascoltatore senza orologio da Mac acceso: ora vera
+else: errore = "-"
+print(acceso, errore)
+PYB
+)
+    ACCESO=${ACCESO:--}; ERRORE=${ERRORE:--}
+    if [ "$ACCESO" != - ]; then
+      if [ "$ACCESO" -le 15 ]; then add ok "Ascoltatore del bot attivo (battito $ACCESO min di Mac acceso fa)"
+      elif [ "$ACCESO" -le 60 ]; then add warn "Ascoltatore del bot: ultimo battito $ACCESO min di Mac acceso fa"
+      else add crit "Ascoltatore del bot fermo: ultimo battito $ACCESO min di Mac acceso fa, il processo c'è ma non ascolta (ricaricarlo: bash scripts/lib/servizi.sh carica telegram)"; fi
+    elif [ "$ETA" -le 15 ]; then add ok "Ascoltatore del bot attivo (battito $ETA min fa)"
     elif [ -n "$SVEGLIA" ] && [ "$BATT" -lt "$SVEGLIA" ] && [ $(( (NOW - SVEGLIA) / 60 )) -le 10 ]; then add info "Ascoltatore del bot: Mac svegliato da $(( (NOW - SVEGLIA) / 60 )) min, battito non ancora ripreso"
     elif [ "$ETA" -le 60 ]; then add warn "Ascoltatore del bot: ultimo battito $ETA min fa"
     else add crit "Ascoltatore del bot fermo: ultimo battito $ETA min fa, il processo c'è ma non ascolta (ricaricarlo: bash scripts/lib/servizi.sh carica telegram)"; fi
+    if [ "$ERRORE" != - ] && [ "$ERRORE" -gt 15 ]; then
+      add warn "Ascoltatore del bot: gira, ma Telegram non risponde da $ERRORE min (rete assente o token non più valido: python3 scripts/telegram/metis_telegram.py verifica; errori in $METIS_LOG_DIR/telegram.log)"
+    fi
   fi
 fi
 
